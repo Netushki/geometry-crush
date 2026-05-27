@@ -239,8 +239,8 @@ function createWave(index) {
         if (actionTimer > nextActionInterval) { waveDirection *= -1; actionTimer = 0; nextActionInterval = 10 + Math.random() * 20; }
         pY += waveDirection * baseCubeSpeed * dt;
         if (pY < 40) { pY = 40; waveDirection = 1; actionTimer = 0; }
-        if (pY > window.innerHeight * 0.75 - 65) { pY = window.innerHeight * 0.75 - 65; waveDirection = -1; actionTimer = 0; }
-        trailData.points.push({ x: posX + 30, y: pY + 30 });
+        if (pY > window.innerHeight * 0.75 - 45) { pY = window.innerHeight * 0.75 - 45; waveDirection = -1; actionTimer = 0; }
+        trailData.points.push({ x: posX + 22, y: pY + 22 });
         wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; wave.style.transform = `rotate(${waveDirection === 1 ? 45 : -45}deg)`;
         if (posX > window.innerWidth + 100) { trailData.active = false; wave.remove(); } else requestAnimationFrame(update);
     }
@@ -248,7 +248,7 @@ function createWave(index) {
         trailData.active = false;
         const index = waveTrails.indexOf(trailData);
         if (index > -1) waveTrails.splice(index, 1);
-        explode(posX + 30, pY + 30, waveTextureUrl, false);
+        explode(posX + 22, pY + 22, waveTextureUrl, false);
         wave.remove();
     });
     requestAnimationFrame(update);
