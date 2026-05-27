@@ -61,14 +61,19 @@ body, html {
     z-index: 10;
 }
 
-.gd-cube, .gd-swing, .gd-wave {
+.gd-cube, .gd-swing {
     width: 60px;
     height: 60px;
 }
 
+.gd-wave {
+    width: 45px;
+    height: 45px;
+}
+
 .gd-ship {
-    width: 95px;
-    height: 65px;
+    width: 75px;
+    height: 45px;
 }
 
 .gd-ufo {
@@ -114,7 +119,7 @@ body, html {
     position: absolute;
     width: 34px;
     height: 34px;
-    top: -6px;
+    top: -15px;
     left: 0;
     right: 0;
     margin: 0 auto;
@@ -140,8 +145,10 @@ body, html {
     position: absolute;
     width: 32px;
     height: 32px;
-    top: 10px;
-    left: 26px;
+    top: 5px;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
     background-size: contain;
     background-repeat: no-repeat;
     background-position: center;
