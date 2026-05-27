@@ -11,7 +11,7 @@ function updateThemeColor() {
 }
 
 updateThemeColor();
-setInterval(updateThemeColor, 5000);
+setInterval(updateThemeColor, 10000);
 
 const TEXTURES = {
     cubes: ['cube1.png', 'cube2.png', 'cube3.png', 'cube4.png', 'cube5.png', 'cube6.png', 'cube7.png', 'cube8.png', 'cube9.png', 'cube10.png'],
@@ -310,13 +310,13 @@ function explode(x, y, textureUrl, isPlainWhite) {
             shrapnel.style.clipPath = crystalShapes[Math.floor(Math.random() * crystalShapes.length)];
             let pX = x + (c * 20) - 30; let pY = y + (r * 20) - 30;
             shrapnel.style.left = pX + 'px'; shrapnel.style.top = pY + 'px'; 
-            shrapnel.style.opacity = '0.75'; 
+            shrapnel.style.opacity = '1'; 
             document.body.appendChild(shrapnel);
             let velX = (c - 1) * (4 + Math.random() * 5) + (Math.random() * 8 - 4);
             let velY = (r - 1) * (4 + Math.random() * 5) - (6 + Math.random() * 6);
             if (c === 1 && r === 1) { velX = Math.random() * 8 - 4; velY = -(7 + Math.random() * 5); }
             let rotation = Math.random() * 360; let rotSpeed = (Math.random() * 24 - 12); 
-            let opacity = 0.75; 
+            let opacity = 1; 
             let lastTime = performance.now();
             function updateShrapnel(time) {
                 let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
