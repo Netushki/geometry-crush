@@ -3,6 +3,10 @@ const ground = document.getElementById('ground-surface');
 const canvas = document.getElementById('trail-canvas');
 const ctx = canvas.getContext('2d');
 
+const colors = ['#0055ff', '#ff5500', '#00ff55', '#ff0055', '#5500ff', '#aaaa00', '#55aaaa'];
+const randomColor = colors[Math.floor(Math.random() * colors.length)];
+document.body.style.setProperty('--main-theme-color', randomColor);
+
 const TEXTURES = {
     cubes: ['cube1.png', 'cube2.png', 'cube3.png', 'cube4.png', 'cube5.png', 'cube6.png', 'cube7.png', 'cube8.png', 'cube9.png', 'cube10.png'],
     ships: ['ship1.png', 'ship2.png', 'ship3.png', 'ship4.png', 'ship5.png', 'ship6.png', 'ship7.png', 'ship8.png', 'ship9.png', 'ship10.png'],
@@ -315,5 +319,13 @@ function explode(x, y, textureUrl, isPlainWhite) {
         }
     }
 }
+
+function changeThemeColor() {
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    document.body.style.setProperty('--main-theme-color', randomColor);
+}
+
+setInterval(changeThemeColor, 10000);
+
 
 requestAnimationFrame(globalLoop);
