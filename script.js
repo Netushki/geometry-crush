@@ -1,4 +1,4 @@
-constconst sky = document.getElementById('sky');
+const sky = document.getElementById('sky');
 const ground = document.getElementById('ground-surface');
 const canvas = document.getElementById('trail-canvas');
 const ctx = canvas.getContext('2d');
@@ -32,8 +32,10 @@ let groundY = window.innerHeight * 0.75;
 function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    const groundRect = ground.getBoundingClientRect();
-    groundY = groundRect.top;
+    if (ground) {
+        const groundRect = ground.getBoundingClientRect();
+        groundY = groundRect.top;
+    }
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
@@ -61,8 +63,8 @@ function globalLoop(time) {
 
     bgSkyX -= skySpeed * dt;
     bgFloorX -= baseCubeSpeed * dt;
-    sky.style.backgroundPositionX = bgSkyX + 'px';
-    ground.style.backgroundPositionX = bgFloorX + 'px';
+    if (sky) sky.style.backgroundPositionX = bgSkyX + 'px';
+    if (ground) ground.style.backgroundPositionX = bgFloorX + 'px';
 
     if (time > nextSpawnTime) {
         spawnRandomVehicle();
@@ -352,3 +354,4 @@ function explode(x, y, textureUrl, isPlainWhite) {
 }
 
 requestAnimationFrame(globalLoop);
+        
