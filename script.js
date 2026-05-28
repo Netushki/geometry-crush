@@ -1,3 +1,4 @@
+const gameViewport = document.getElementById('game-viewport');
 const sky = document.getElementById('sky');
 const ground = document.getElementById('ground-surface');
 const canvas = document.getElementById('trail-canvas');
@@ -118,11 +119,11 @@ function createCube(index) {
     
     let posX = -100; let posY = 0; let velY = 0; let isJumping = false; let rotation = 0; let trailTimer = 0;
     cube.style.left = posX + 'px';
-    document.body.appendChild(cube);
+    gameViewport.appendChild(cube);
 
     let lastTime = performance.now();
     function update(time) {
-        if (!document.body.contains(cube)) return;
+        if (!gameViewport.contains(cube)) return;
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
         posX += baseCubeSpeed * dt; trailTimer += dt;
         if (!isJumping && Math.random() < 0.015 * dt) { isJumping = true; velY = 14; }
@@ -152,11 +153,11 @@ function createSwing(index) {
     swing.appendChild(renderDiv);
     
     let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let swingGravity = 1; let gravityTimer = 0; let trailTimer = 0; const changeInterval = 10 + Math.random() * 10;
-    swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; document.body.appendChild(swing);
+    swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; gameViewport.appendChild(swing);
 
     let lastTime = performance.now();
     function update(time) {
-        if (!document.body.contains(swing)) return;
+        if (!gameViewport.contains(swing)) return;
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
         posX += baseCubeSpeed * dt; gravityTimer += dt; trailTimer += dt;
         if (gravityTimer >= changeInterval) { swingGravity *= -1; gravityTimer = 0; }
@@ -189,11 +190,11 @@ function createShip(index) {
     ship.appendChild(shipCube); ship.appendChild(shipSkin);
     
     let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let isHolding = false; let actionTimer = 0; let trailTimer = 0; let holdDuration = 15 + Math.random() * 20;
-    ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; document.body.appendChild(ship);
+    ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; gameViewport.appendChild(ship);
 
     let lastTime = performance.now();
     function update(time) {
-        if (!document.body.contains(ship)) return;
+        if (!gameViewport.contains(ship)) return;
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
         posX += baseCubeSpeed * dt; actionTimer += dt; trailTimer += dt;
         if (actionTimer > holdDuration) { isHolding = !isHolding; actionTimer = 0; holdDuration = 15 + Math.random() * 20; }
@@ -226,11 +227,11 @@ function createUFO(index) {
     ufo.appendChild(ufoCube); ufo.appendChild(ufoSkin);
     
     let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let flapTimer = 0; let trailTimer = 0; let nextFlapInterval = 15 + Math.random() * 20;
-    ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; document.body.appendChild(ufo);
+    ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; gameViewport.appendChild(ufo);
 
     let lastTime = performance.now();
     function update(time) {
-        if (!document.body.contains(ufo)) return;
+        if (!gameViewport.contains(ufo)) return;
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
         posX += baseCubeSpeed * dt; flapTimer += dt; trailTimer += dt;
         velY += 0.65 * dt; if (velY > 11) velY = 11;
@@ -261,11 +262,11 @@ function createWave(index) {
     
     let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let waveDirection = 1; let actionTimer = 0; let nextActionInterval = 12 + Math.random() * 15;
     const trailData = { active: true, points: [] }; waveTrails.push(trailData);
-    wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; document.body.appendChild(wave);
+    wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; gameViewport.appendChild(wave);
 
     let lastTime = performance.now();
     function update(time) {
-        if (!document.body.contains(wave)) { trailData.active = false; return; }
+        if (!gameViewport.contains(wave)) { trailData.active = false; return; }
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
         posX += baseCubeSpeed * dt; actionTimer += dt;
         if (actionTimer > nextActionInterval) { waveDirection *= -1; actionTimer = 0; nextActionInterval = 10 + Math.random() * 20; }
@@ -291,7 +292,7 @@ function createTrailParticle(x, y) {
     const p = document.createElement('div');
     p.classList.add('trail-particle');
     p.style.left = x + 'px'; p.style.top = (y + (Math.random() * 16 - 8)) + 'px';
-    document.body.appendChild(p);
+    gameViewport.appendChild(p);
     let opacity = 0.5; let scale = 1; let lastTime = performance.now();
     function updateTrail(time) {
         let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
@@ -307,7 +308,7 @@ function explode(x, y, textureUrl, isPlainWhite) {
     for (let i = 0; i < pCount; i++) {
         const p = document.createElement('div');
         p.classList.add('explode-particle');
-        p.style.left = x + 'px'; p.style.top = y + 'px'; document.body.appendChild(p);
+        p.style.left = x + 'px'; p.style.top = y + 'px'; gameViewport.appendChild(p);
         const angle = Math.random() * Math.PI * 2;
         const velocity = 4 + Math.random() * 7;
         let velX = Math.cos(angle) * velocity; let velY = Math.sin(angle) * velocity - 3;
@@ -334,7 +335,7 @@ function explode(x, y, textureUrl, isPlainWhite) {
             let pX = x + (c * 20) - 30; let pY = y + (r * 20) - 30;
             shrapnel.style.left = pX + 'px'; shrapnel.style.top = pY + 'px'; 
             shrapnel.style.opacity = '1'; 
-            document.body.appendChild(shrapnel);
+            gameViewport.appendChild(shrapnel);
             let velX = (c - 1) * (4 + Math.random() * 5) + (Math.random() * 8 - 4);
             let velY = (r - 1) * (4 + Math.random() * 5) - (6 + Math.random() * 6);
             if (c === 1 && r === 1) { velX = Math.random() * 8 - 4; velY = -(7 + Math.random() * 5); }
@@ -354,4 +355,3 @@ function explode(x, y, textureUrl, isPlainWhite) {
 }
 
 requestAnimationFrame(globalLoop);
-        
