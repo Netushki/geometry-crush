@@ -1,4 +1,4 @@
-const sky = document.getElementById('sky');
+constconst sky = document.getElementById('sky');
 const ground = document.getElementById('ground-surface');
 const canvas = document.getElementById('trail-canvas');
 const ctx = canvas.getContext('2d');
@@ -27,9 +27,13 @@ function getLinkedTexture(index, type, folder) {
     return `${folder}/${list[safeIndex]}`;
 }
 
+let groundY = window.innerHeight * 0.75;
+
 function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
+    const groundRect = ground.getBoundingClientRect();
+    groundY = groundRect.top;
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
@@ -123,12 +127,16 @@ function createCube(index) {
         if (isJumping) {
             velY -= 0.75 * dt; posY += velY * dt; rotation += 7.5 * dt;
             if (posY <= 0) { posY = 0; isJumping = false; rotation = Math.round(rotation / 90) * 90; }
-        } else if (trailTimer >= 3) { createTrailParticle(posX + 10, window.innerHeight * 0.75 - 15); trailTimer = 0; }
+        } else if (trailTimer >= 3) { createTrailParticle(posX + 10, groundY - 15); trailTimer = 0; }
         cube.style.left = posX + 'px';
         cube.style.transform = `translateY(${-posY}px) rotate(${rotation}deg)`;
-        if (posX > window.innerWidth + 100) cube.remove(); else requestAnimationFrame(update);
+        if (posX > window.innerWidth + 300) cube.remove(); else requestAnimationFrame(update);
     }
-    cube.addEventListener('mousedown', () => { explode(posX + 30, window.innerHeight * 0.75 - posY - 30, textureUrl, false); cube.remove(); });
+    cube.addEventListener('mousedown', () => { 
+        const rect = cube.getBoundingClientRect();
+        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, textureUrl, false); 
+        cube.remove(); 
+    });
     requestAnimationFrame(update);
 }
 
@@ -141,7 +149,7 @@ function createSwing(index) {
     renderDiv.style.backgroundImage = `url('${textureUrl}')`;
     swing.appendChild(renderDiv);
     
-    let posX = -100; let pY = window.innerHeight * (0.2 + Math.random() * 0.3); let velY = 0; let swingGravity = 1; let gravityTimer = 0; let trailTimer = 0; const changeInterval = 10 + Math.random() * 10;
+    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let swingGravity = 1; let gravityTimer = 0; let trailTimer = 0; const changeInterval = 10 + Math.random() * 10;
     swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; document.body.appendChild(swing);
 
     let lastTime = performance.now();
@@ -153,12 +161,16 @@ function createSwing(index) {
         velY += swingGravity * 0.75 * dt; if (velY > 8.5) velY = 8.5; if (velY < -8.5) velY = -8.5;
         pY += velY * dt;
         if (pY < 40) { pY = 40; swingGravity = 1; velY = 0; }
-        if (pY > window.innerHeight * 0.75 - 65) { pY = window.innerHeight * 0.75 - 65; swingGravity = -1; velY = 0; }
+        if (pY > groundY - 65) { pY = groundY - 65; swingGravity = -1; velY = 0; }
         if (trailTimer >= 3) { createTrailParticle(posX + 10, pY + 20); trailTimer = 0; }
         swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; swing.style.transform = `rotate(${velY * 4}deg)`;
-        if (posX > window.innerWidth + 100) swing.remove(); else requestAnimationFrame(update);
+        if (posX > window.innerWidth + 300) swing.remove(); else requestAnimationFrame(update);
     }
-    swing.addEventListener('mousedown', () => { explode(posX + 30, pY + 30, textureUrl, false); swing.remove(); });
+    swing.addEventListener('mousedown', () => { 
+        const rect = swing.getBoundingClientRect();
+        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, textureUrl, false); 
+        swing.remove(); 
+    });
     requestAnimationFrame(update);
 }
 
@@ -174,7 +186,7 @@ function createShip(index) {
     shipCube.style.backgroundImage = `url('${getLinkedTexture(index, 'cubes', 'Cubes')}')`;
     ship.appendChild(shipCube); ship.appendChild(shipSkin);
     
-    let posX = -100; let pY = window.innerHeight * (0.25 + Math.random() * 0.25); let velY = 0; let isHolding = false; let actionTimer = 0; let trailTimer = 0; let holdDuration = 15 + Math.random() * 20;
+    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let isHolding = false; let actionTimer = 0; let trailTimer = 0; let holdDuration = 15 + Math.random() * 20;
     ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; document.body.appendChild(ship);
 
     let lastTime = performance.now();
@@ -186,12 +198,16 @@ function createShip(index) {
         velY += (isHolding ? -0.55 : 0.55) * dt; if (velY > 7) velY = 7; if (velY < -7) velY = -7;
         pY += velY * dt;
         if (pY < 40) { pY = 40; velY = 0; isHolding = false; }
-        if (pY > window.innerHeight * 0.75 - 70) { pY = window.innerHeight * 0.75 - 70; velY = 0; isHolding = true; }
+        if (pY > groundY - 50) { pY = groundY - 50; velY = 0; isHolding = true; }
         if (trailTimer >= 3) { createTrailParticle(posX + 15, pY + 30); trailTimer = 0; }
         ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; ship.style.transform = `rotate(${velY * 5}deg)`;
-        if (posX > window.innerWidth + 120) ship.remove(); else requestAnimationFrame(update);
+        if (posX > window.innerWidth + 300) ship.remove(); else requestAnimationFrame(update);
     }
-    ship.addEventListener('mousedown', () => { explode(posX + 47, pY + 32, shipTextureUrl, false); ship.remove(); });
+    ship.addEventListener('mousedown', () => { 
+        const rect = ship.getBoundingClientRect();
+        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, shipTextureUrl, false); 
+        ship.remove(); 
+    });
     requestAnimationFrame(update);
 }
 
@@ -207,7 +223,7 @@ function createUFO(index) {
     ufoCube.style.backgroundImage = `url('${getLinkedTexture(index, 'cubes', 'Cubes')}')`;
     ufo.appendChild(ufoCube); ufo.appendChild(ufoSkin);
     
-    let posX = -100; let pY = window.innerHeight * 0.4; let velY = 0; let flapTimer = 0; let trailTimer = 0; let nextFlapInterval = 15 + Math.random() * 20;
+    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let flapTimer = 0; let trailTimer = 0; let nextFlapInterval = 15 + Math.random() * 20;
     ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; document.body.appendChild(ufo);
 
     let lastTime = performance.now();
@@ -219,12 +235,16 @@ function createUFO(index) {
         if (flapTimer > nextFlapInterval) { velY = -12.5; flapTimer = 0; nextFlapInterval = 12 + Math.random() * 22; }
         pY += velY * dt;
         if (pY < 40) { pY = 40; velY = 2; }
-        if (pY > window.innerHeight * 0.75 - 70) { pY = window.innerHeight * 0.75 - 70; velY = -12.5; flapTimer = 0; }
+        if (pY > groundY - 70) { pY = groundY - 70; velY = -12.5; flapTimer = 0; }
         if (trailTimer >= 3) { createTrailParticle(posX + 15, pY + 30); trailTimer = 0; }
         ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; ufo.style.transform = `rotate(${velY * 2.5}deg)`;
-        if (posX > window.innerWidth + 120) ufo.remove(); else requestAnimationFrame(update);
+        if (posX > window.innerWidth + 300) ufo.remove(); else requestAnimationFrame(update);
     }
-    ufo.addEventListener('mousedown', () => { explode(posX + 42, pY + 32, ufoTextureUrl, false); ufo.remove(); });
+    ufo.addEventListener('mousedown', () => { 
+        const rect = ufo.getBoundingClientRect();
+        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, ufoTextureUrl, false); 
+        ufo.remove(); 
+    });
     requestAnimationFrame(update);
 }
 
@@ -237,7 +257,7 @@ function createWave(index) {
     renderDiv.style.backgroundImage = `url('${waveTextureUrl}')`;
     wave.appendChild(renderDiv);
     
-    let posX = -100; let pY = window.innerHeight * (0.25 + Math.random() * 0.25); let waveDirection = 1; let actionTimer = 0; let nextActionInterval = 12 + Math.random() * 15;
+    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let waveDirection = 1; let actionTimer = 0; let nextActionInterval = 12 + Math.random() * 15;
     const trailData = { active: true, points: [] }; waveTrails.push(trailData);
     wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; document.body.appendChild(wave);
 
@@ -249,16 +269,17 @@ function createWave(index) {
         if (actionTimer > nextActionInterval) { waveDirection *= -1; actionTimer = 0; nextActionInterval = 10 + Math.random() * 20; }
         pY += waveDirection * baseCubeSpeed * dt;
         if (pY < 40) { pY = 40; waveDirection = 1; actionTimer = 0; }
-        if (pY > window.innerHeight * 0.75 - 45) { pY = window.innerHeight * 0.75 - 45; waveDirection = -1; actionTimer = 0; }
+        if (pY > groundY - 45) { pY = groundY - 45; waveDirection = -1; actionTimer = 0; }
         trailData.points.push({ x: posX + 22, y: pY + 22 });
         wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; wave.style.transform = `rotate(${waveDirection === 1 ? 45 : -45}deg)`;
-        if (posX > window.innerWidth + 100) { trailData.active = false; wave.remove(); } else requestAnimationFrame(update);
+        if (posX > window.innerWidth + 300) { trailData.active = false; wave.remove(); } else requestAnimationFrame(update);
     }
     wave.addEventListener('mousedown', () => {
         trailData.active = false;
         const index = waveTrails.indexOf(trailData);
         if (index > -1) waveTrails.splice(index, 1);
-        explode(posX + 22, pY + 22, waveTextureUrl, false);
+        const rect = wave.getBoundingClientRect();
+        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, waveTextureUrl, false);
         wave.remove();
     });
     requestAnimationFrame(update);
@@ -321,7 +342,7 @@ function explode(x, y, textureUrl, isPlainWhite) {
             function updateShrapnel(time) {
                 let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
                 velY += 0.65 * dt; pX += velX * dt; pY += velY * dt; rotation += rotSpeed * dt; opacity -= 0.01 * dt;
-                if (pY >= window.innerHeight * 0.75 - 18) { pY = window.innerHeight * 0.75 - 18; velY = -velY * 0.55; velX *= 0.75; rotSpeed *= -0.7; }
+                if (pY >= groundY - 18) { pY = groundY - 18; velY = -velY * 0.55; velX *= 0.75; rotSpeed *= -0.7; }
                 shrapnel.style.left = pX + 'px'; shrapnel.style.top = pY + 'px'; shrapnel.style.opacity = opacity; shrapnel.style.transform = `rotate(${rotation}deg)`;
                 if (opacity <= 0 || pY > window.innerHeight + 50) shrapnel.remove(); else requestAnimationFrame(updateShrapnel);
             }
