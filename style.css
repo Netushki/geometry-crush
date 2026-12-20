@@ -1,205 +1,56 @@
+:root {
+    color-scheme: dark;
+    --main-theme-color: #0055ff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+body { overscroll-behavior: none; }
 #game-viewport {
     position: relative;
+    isolation: isolate;
     width: 100%;
     height: 100%;
+    height: 100dvh;
     overflow: hidden;
-}
-
-
-* {
-    box-sizing: border-box;
+    touch-action: none;
     user-select: none;
-    margin: 0;
-    padding: 0;
+    -webkit-user-select: none;
 }
-
-body, html {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background-color: #000000;
-    --main-theme-color: #0055ff;
-}
-
+#sky, #floor-container { position: absolute; left: 0; width: 100%; }
 #sky {
-    width: 100%;
+    top: 0;
     height: 75%;
-    background-color: var(--main-theme-color);
-    background-image: url('background.png');
+    background: var(--main-theme-color) url("background.png") repeat-x;
     background-size: auto 100%;
-    background-repeat: repeat-x;
     background-blend-mode: multiply;
-    position: relative;
     transition: background-color 3s ease;
 }
-
-#floor-container {
-    width: 100%;
-    height: 25%;
-    background-color: #000000;
-    position: relative;
-}
-
+#floor-container { top: 75%; height: 25%; background: #000; }
 #ground-surface {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: var(--main-theme-color);
-    background-image: url('ground.png');
+    inset: 0;
+    background: var(--main-theme-color) url("ground.png") repeat-x;
     background-size: auto 100%;
-    background-repeat: repeat-x;
     background-blend-mode: multiply;
-    z-index: 5;
     transition: background-color 3s ease;
 }
-
-#ground-line {
+#ground-line { position: absolute; inset: 0 0 auto; height: 3px; background: white; }
+#icons-canvas, #trail-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#icons-canvas { z-index: 1; }
+#trail-canvas { z-index: 2; }
+#game-viewport.is-slicing { cursor: crosshair; }
+#game-status {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 3px;
-    background-color: #ffffff;
-    z-index: 6;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(90%, 32rem);
+    text-align: center;
+    color: white;
+    font-size: 15px;
+    text-shadow: 0 2px 6px #000b;
+    z-index: 3;
 }
-
-#trail-canvas {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 6;
-}
-
-.gd-cube, .gd-swing, .gd-ship, .gd-ufo, .gd-wave {
-    position: absolute;
-    cursor: pointer;
-    z-index: 10;
-}
-
-.gd-cube, .gd-swing {
-    width: 60px;
-    height: 60px;
-}
-
-.gd-wave {
-    width: 45px;
-    height: 45px;
-}
-
-.gd-ship {
-    width: 75px;
-    height: 45px;
-}
-
-.gd-ufo {
-    width: 85px;
-    height: 65px;
-}
-
-.gd-cube::before, .gd-swing::before, .gd-ship::before, .gd-ufo::before, .gd-wave::before {
-    content: '';
-    position: absolute;
-    top: -25px;
-    left: -25px;
-    right: -25px;
-    bottom: -25px;
-    z-index: 20;
-}
-
-.cube-render, .swing-render, .wave-render {
-    width: 100%;
-    height: 100%;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-}
-
-.gd-cube {
-    bottom: calc(25% + 3px);
-}
-
-.ship-skin {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-    z-index: 2;
-}
-
-.ship-cube {
-    position: absolute;
-    width: 34px;
-    height: 34px;
-    top: -15px;
-    left: 0;
-    right: 0;
-    margin: 0 auto;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-    z-index: 1;
-}
-
-.ufo-skin {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-    z-index: 2;
-}
-
-.ufo-cube {
-    position: absolute;
-    width: 32px;
-    height: 32px;
-    top: 5px;
-    left: 0;
-    right: 0;
-    margin: 0 auto;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-    z-index: 1;
-}
-
-.trail-particle {
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    background-color: rgba(255, 255, 255, 0.4);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    pointer-events: none;
-    z-index: 4;
-    transform: rotate(45deg);
-}
-
-.explode-particle {
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    background-color: rgba(255, 255, 255, 0.6);
-    pointer-events: none;
-    z-index: 14;
-}
-
-.explode-shrapnel {
-    position: absolute;
-    width: 20px;
-    height: 20px;
-    pointer-events: none;
-    z-index: 15;
-    background-repeat: no-repeat;
-}
+#game-status[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #sky, #ground-surface { transition: none; } }

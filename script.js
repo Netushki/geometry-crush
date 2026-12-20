@@ -1,357 +1,659 @@
-const gameViewport = document.getElementById('game-viewport');
-const sky = document.getElementById('sky');
-const ground = document.getElementById('ground-surface');
-const canvas = document.getElementById('trail-canvas');
-const ctx = canvas.getContext('2d');
+(() => {
+    'use strict';
+    const viewport = document.getElementById('game-viewport');
+    const effects = document.getElementById('trail-canvas');
+    const ctx = effects.getContext('2d');
+    const status = document.getElementById('game-status');
+    const sky = document.getElementById('sky');
+    const ground = document.getElementById('ground-surface');
+    const manifest = window.GD_ASSETS;
+    const HOLD_MS = 250;
+    const MAX_PARTICLES = 320;
+    const MENU_VIEW_HEIGHT = 320;
+    const MINI_CHANCE = 0.1;
+    const INPUT_INTERVAL = 0.25;
+    const SIMULATION_HZ = 240;
+    const SIMULATION_STEP = 1 / SIMULATION_HZ;
+    const INPUT_TICKS = Math.round(INPUT_INTERVAL * SIMULATION_HZ);
+    const THEME_TICKS = 5 * SIMULATION_HZ;
+    const SPEED_PROFILES = [
+        { until: 0.2, speed: 1.3, stride: 6.000002, jump: 11.230032, gravity: 0.961199, animation: 1.3 },
+        { until: 0.4, speed: 1.1, stride: 5.870002, jump: 11.420032, gravity: 0.957199, animation: 1.15 },
+        { until: 0.6, speed: 0.7, stride: 5.980002, jump: 10.620032, gravity: 0.940199, animation: 0.9 },
+        { until: 0.65, speed: 1.6, stride: 6.000002, jump: 11.230032, gravity: 0.961199, animation: 1.5 },
+        { until: 1, speed: 0.9, stride: 5.770001888275146, jump: 11.18003177642822, gravity: 0.9581990242004395, animation: 1 },
+    ];
+    const NORMAL_PROFILE = SPEED_PROFILES[4];
+    const GROUND_SPEED = NORMAL_PROFILE.speed * NORMAL_PROFILE.stride * 60;
+    const ICON_SCALE = 0.75;
+    const random = (min, max) => min + Math.random() * (max - min);
+    const pick = list => list[Math.floor(Math.random() * list.length)];
+    const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+    const themeColors = ['#0055ff', '#ff5500', '#00bb55', '#dd0055', '#5500ff', '#aaaa00', '#229999'];
+    const playerColors = ['#00aaff', '#55ff00', '#ffdd00', '#ff5500', '#ff3399', '#aa66ff', '#00ffcc', '#ffffff'];
+    const sizes = { cube: 60, ship: 78, ball: 60, ufo: 80, wave: 47, robot: 68, spider: 72, swing: 62 };
+    const groundForms = new Set(['cube', 'ball', 'robot', 'spider']);
+    const animationGround = new WeakMap();
+    const actors = [], fragments = [], particles = [], trails = [], blade = [];
+    let renderer, width = 0, height = 0, scale = 1, groundY = 0;
+    let cssWidth = 0, cssHeight = 0, dpr = 1;
+    let menuUnitPx = 1.5;
+    let lastTime = performance.now(), gameTime = 0, accumulator = 0, simulationTick = 0;
+    let nextInputTick = INPUT_TICKS, nextThemeTick = THEME_TICKS;
+    let previousMenuType = 'wave';
+    let pointer = null, ready = false, recoveringContext = false;
+    let lastSound = -Infinity, audioIndex = 0;
+    const audioPool = Array.from({ length: 6 }, () => {
+        const audio = new Audio('destroy.mp3');
+        audio.preload = 'auto';
+        audio.volume = 0.3;
+        return audio;
+    });
 
-const colors = ['#0055ff', '#ff5500', '#00ff55', '#ff0055', '#5500ff', '#aaaa00', '#55aaaa'];
-
-function updateThemeColor() {
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-    document.body.style.setProperty('--main-theme-color', randomColor);
-}
-
-updateThemeColor();
-setInterval(updateThemeColor, 10000);
-
-const TEXTURES = {
-    cubes: ['cube1.png', 'cube2.png', 'cube3.png', 'cube4.png', 'cube5.png', 'cube6.png', 'cube7.png', 'cube8.png', 'cube9.png', 'cube10.png'],
-    ships: ['ship1.png', 'ship2.png', 'ship3.png', 'ship4.png', 'ship5.png', 'ship6.png', 'ship7.png', 'ship8.png', 'ship9.png', 'ship10.png'],
-    ufo: ['ufo1.png', 'ufo2.png', 'ufo3.png', 'ufo4.png', 'ufo5.png', 'ufo6.png', 'ufo7.png', 'ufo8.png', 'ufo9.png', 'ufo10.png'],
-    waves: ['wave1.png', 'wave2.png', 'wave3.png', 'wave4.png', 'wave5.png', 'wave6.png', 'wave7.png', 'wave8.png', 'wave9.png', 'wave10.png'],
-    swings: ['swing1.png', 'swing2.png', 'swing3.png', 'swing4.png', 'swing5.png', 'swing6.png', 'swing7.png', 'swing8.png', 'swing9.png', 'swing10.png']
-};
-
-function getLinkedTexture(index, type, folder) {
-    const list = TEXTURES[type];
-    const safeIndex = index % list.length;
-    return `${folder}/${list[safeIndex]}`;
-}
-
-let groundY = window.innerHeight * 0.75;
-
-function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    if (ground) {
-        const groundRect = ground.getBoundingClientRect();
-        groundY = groundRect.top;
+    function randomPalette() {
+        const primary = pick(playerColors);
+        return { primary, secondary: pick(playerColors.filter(color => color !== primary)) };
     }
-}
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
 
-let bgSkyX = 0;
-let bgFloorX = 0;
-const baseCubeSpeed = 10.5;
-const skySpeed = 2.2;
-let globalLastTime = performance.now();
-let nextSpawnTime = performance.now();
-let waveTrails = [];
-
-const crystalShapes = [
-    'polygon(50% 0%, 100% 38%, 81% 100%, 19% 100%, 0% 38%)',
-    'polygon(50% 0%, 100% 100%, 0% 100%)',
-    'polygon(0% 15%, 50% 0%, 100% 15%, 50% 100%)',
-    'polygon(25% 0%, 75% 0%, 100% 100%, 0% 100%)',
-    'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
-];
-
-function globalLoop(time) {
-    let dt = (time - globalLastTime) / 16.666;
-    if (dt > 3) dt = 3;
-    globalLastTime = time;
-
-    bgSkyX -= skySpeed * dt;
-    bgFloorX -= baseCubeSpeed * dt;
-    if (sky) sky.style.backgroundPositionX = bgSkyX + 'px';
-    if (ground) ground.style.backgroundPositionX = bgFloorX + 'px';
-
-    if (time > nextSpawnTime) {
-        spawnRandomVehicle();
-        nextSpawnTime = time + 400 + Math.random() * 1400;
+    function randomForm() {
+        const chance = Math.random();
+        for (const [type, cutoff] of [['ship', 0.12], ['ball', 0.24], ['ufo', 0.36], ['wave', 0.48],
+            ['robot', 0.6], ['spider', 0.7], ['swing', 0.8]]) {
+            if (chance < cutoff && type !== previousMenuType) return type;
+        }
+        return 'cube';
     }
-    updateAndRenderTrails(dt);
-    requestAnimationFrame(globalLoop);
-}
 
-function spawnRandomVehicle() {
-    const rand = Math.random();
-    const linkedIndex = Math.floor(Math.random() * 10); 
-    if (rand < 0.55) createCube(linkedIndex);
-    else if (rand < 0.70) createShip(linkedIndex);
-    else if (rand < 0.80) createUFO(linkedIndex);
-    else if (rand < 0.90) createWave(linkedIndex);
-    else createSwing(linkedIndex);
-}
+    function randomSpeed() {
+        const chance = Math.random();
+        return SPEED_PROFILES.find(profile => chance < profile.until) || NORMAL_PROFILE;
+    }
 
-function updateAndRenderTrails(dt) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let i = waveTrails.length - 1; i >= 0; i--) {
-        const trail = waveTrails[i];
-        if (trail.active) {
-            if (trail.points.length > 300) trail.points.shift();
+    function playDestroy() {
+        const now = performance.now();
+        if (now - lastSound < 45) return;
+        lastSound = now;
+        const audio = audioPool[audioIndex++ % audioPool.length];
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+    }
+
+    function cancelPointer() {
+        const id = pointer?.id;
+        pointer = null;
+        viewport.classList.remove('is-slicing');
+        if (id !== undefined && viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
+    }
+
+    function resize() {
+        const rect = viewport.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const oldWidth = width, oldGround = groundY, oldUnit = menuUnitPx / scale;
+        cssWidth = rect.width;
+        cssHeight = rect.height;
+        scale = Math.min(cssHeight / 720, cssWidth / 520);
+        menuUnitPx = cssHeight / MENU_VIEW_HEIGHT;
+        width = cssWidth / scale;
+        height = cssHeight / scale;
+        groundY = height * 0.75;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (oldWidth) {
+            const sx = width / oldWidth, sy = groundY / oldGround;
+            for (const actor of [...actors, ...fragments]) {
+                actor.x *= sx;
+                actor.y *= sy;
+                if (!actor.fragment) {
+                    actor.vy *= menuUnitPx / scale / oldUnit;
+                    actor.lift *= menuUnitPx / scale / oldUnit;
+                }
+                if (!actor.fragment && groundForms.has(actor.type)) actor.y = groundY - actor.halfHeight - actor.lift;
+                if (!actor.fragment) actor.y = clamp(actor.y, actor.halfHeight + 12, groundY - actor.halfHeight);
+            }
+            for (const particle of particles) { particle.x *= sx; particle.y *= sy; }
+            for (const trail of trails) for (const point of trail.points) { point.x *= sx; point.y *= sy; }
+        }
+        blade.length = 0;
+        cancelPointer();
+        effects.width = Math.round(cssWidth * dpr);
+        effects.height = Math.round(cssHeight * dpr);
+        ctx.setTransform(effects.width / width, 0, 0, effects.height / height, 0, 0);
+        renderer?.resize(cssWidth, cssHeight, dpr, width, height);
+    }
+
+    function spawn(type, x) {
+        if (!Object.hasOwn(sizes, type) || !manifest?.forms[type]?.length) return null;
+        const icon = pick(manifest.forms[type]);
+        const mini = Math.random() < MINI_CHANCE;
+        const profile = randomSpeed();
+        const size = sizes[type] * ICON_SCALE * (mini ? 0.6 : 1);
+        const actor = {
+            type, icon, size, mini,
+            palette: randomPalette(),
+            cube: pick(manifest.forms.cube),
+            halfWidth: size * icon.size[0] / 200,
+            halfHeight: size * icon.size[1] / 200,
+            x, y: 0,
+            rotation: 0, vy: 0, lift: 0,
+            direction: 1,
+            holding: false, speed: profile.speed, profile,
+            boostTime: 0, robotBoost: false, boostLocked: false,
+            dust: 0,
+            animationTime: random(0, 0.5),
+            animationClip: type === 'robot' || type === 'spider' ? 'run' : null,
+        };
+        actor.y = groundY - actor.halfHeight;
+        if (type === 'wave') {
+            actor.trail = { points: [], active: true, color: actor.palette.secondary, mini };
+            trails.push(actor.trail);
+        }
+        actors.push(actor);
+        return actor;
+    }
+
+    function spawnMenuActor() {
+        if (actors.length) return;
+        const type = randomForm();
+        spawn(type, -random(100, 600) * menuUnitPx / scale);
+        previousMenuType = type;
+    }
+
+    function updateMenuInput(actor) {
+        const altitude = (groundY - actor.y - actor.halfHeight) * scale / menuUnitPx;
+        let probability = 0.2;
+        if (actor.type === 'ball' || actor.type === 'spider') probability = -1;
+        else if (actor.type === 'ship') probability = altitude < 100 ? 0.3 : 0;
+        else if (actor.type === 'ufo') probability = altitude < 200 ? 0.4 : 0;
+        else if (actor.type === 'wave') probability = altitude < 75 ? 1 : actor.y * scale / menuUnitPx < 75 ? 0 : 0.5;
+        else if (actor.type === 'swing') probability = actor.direction === -1 ? (altitude > 120 ? 0.9 : 0) : (altitude < 60 ? 0.9 : 0);
+        const wasHolding = actor.holding;
+        const grounded = actor.lift <= 0;
+        actor.holding = Math.random() < probability && (grounded || !groundForms.has(actor.type));
+        if (actor.type === 'ufo' && actor.holding && !wasHolding) actor.vy = 7 * 54 * menuUnitPx / scale * (actor.mini ? 0.85 * 8 / 7 : 1);
+        if (actor.type === 'swing' && actor.holding && !wasHolding) actor.direction *= -1;
+        if (actor.type === 'wave') actor.direction = actor.holding ? -1 : 1;
+    }
+
+    function addParticle(x, y, vx, vy, life, size, color, gravity = 500) {
+        if (particles.length >= MAX_PARTICLES) particles.shift();
+        particles.push({ x, y, vx, vy, life, maxLife: life, size, color, gravity, rotation: random(0, Math.PI) });
+    }
+
+    function updateActor(actor, dt) {
+        advanceActor(actor, dt);
+        if (actor.icon.parts) {
+            const clip = actor.type === 'robot' && actor.lift > 0 ? (actor.vy > 0 ? 'jump_loop' : 'fall_loop') : 'run';
+            if (clip !== actor.animationClip) {
+                actor.animationClip = clip;
+                actor.animationTime = 0;
+            } else actor.animationTime += dt;
+        }
+    }
+
+    function advanceActor(actor, dt) {
+        const unit = menuUnitPx / scale;
+        const speed = actor.profile.stride * actor.speed * 60 * unit;
+        actor.x += speed * dt;
+        const top = actor.halfHeight + 16, bottom = groundY - actor.halfHeight;
+        if (groundForms.has(actor.type)) {
+            if (actor.type === 'ball' || actor.type === 'spider') {
+                actor.lift = 0;
+                actor.vy = 0;
+                if (actor.type === 'ball') actor.rotation += speed / Math.max(1, actor.halfHeight) * dt;
+                else actor.rotation = 0;
+            } else {
+                const robot = actor.type === 'robot';
+                if (actor.holding && actor.lift === 0) {
+                    actor.vy = actor.profile.jump * 54 * unit * (actor.mini ? 0.8 : 1) * (robot ? 0.5 : 1);
+                    actor.boostTime = 0;
+                    actor.boostLocked = false;
+                }
+                if (robot && actor.lift > 0 && !actor.holding) actor.boostLocked = true;
+                actor.robotBoost = robot && actor.holding && !actor.boostLocked && actor.vy > 0 && actor.boostTime < 1.5 / 5.4;
+                if (actor.robotBoost) actor.boostTime += dt;
+                else actor.vy = Math.max(-15 * 54 * unit, actor.vy - actor.profile.gravity * 54 * 54 * unit * (robot ? 0.9 : 1) * dt);
+                actor.lift = clamp(actor.lift + actor.vy * dt, 0, Math.max(0, bottom - top));
+                if (actor.lift === 0) {
+                    actor.vy = 0;
+                    actor.robotBoost = false;
+                    if (!robot) actor.rotation = Math.round(actor.rotation / (Math.PI / 2)) * (Math.PI / 2);
+                } else if (!robot) actor.rotation += 7 * dt;
+            }
+            actor.y = bottom - actor.lift;
+        } else if (actor.type === 'wave') {
+            const slope = actor.mini ? 2 : 1;
+            const angle = Math.atan(slope);
+            const waveHalfHeight = Math.sin(angle) * actor.halfWidth + Math.cos(angle) * actor.halfHeight;
+            const waveTop = waveHalfHeight + 16, waveBottom = groundY - waveHalfHeight;
+            actor.y += actor.direction * speed * slope * dt;
+            actor.y = clamp(actor.y, waveTop, waveBottom);
+            actor.rotation = actor.direction * angle;
+            actor.trail.points.push({ x: actor.x - actor.size * 0.2, y: actor.y, life: 0.85 });
         } else {
-            let segmentsToRemove = Math.max(1, Math.round(2.5 * dt));
-            for (let s = 0; s < segmentsToRemove; s++) if (trail.points.length > 0) trail.points.shift();
+            const miniFactor = actor.mini ? 0.85 : 1;
+            if (actor.type === 'ufo') actor.vy += 0.95819902 * 54 * 54 * unit * 0.58 / miniFactor * dt;
+            else if (actor.type === 'swing') actor.vy += actor.direction * 0.95819902 * 54 * 54 * unit * (actor.mini ? 0.6 : 0.4) * dt;
+            else actor.vy += (actor.holding ? -1 : 0.8) * 0.95819902 * 54 * 54 * unit * 0.4 / miniFactor * dt;
+            actor.vy = clamp(actor.vy, -8 * 54 * unit / miniFactor, 8 * 54 * unit / miniFactor);
+            actor.y += actor.vy * dt;
+            if (actor.y <= top) { actor.y = top; actor.vy = 0; actor.holding = false; }
+            if (actor.y >= bottom) { actor.y = bottom; actor.vy = 0; }
+            actor.rotation = actor.vy * (actor.type === 'ufo' ? 0.0007 : 0.0014);
         }
-        if (trail.points.length > 1) {
-            ctx.beginPath();
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-            ctx.lineWidth = 4;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.moveTo(trail.points[0].x, trail.points[0].y);
-            for (let j = 1; j < trail.points.length; j++) ctx.lineTo(trail.points[j].x, trail.points[j].y);
-            ctx.stroke();
-        } else if (!trail.active && trail.points.length <= 1) waveTrails.splice(i, 1);
-    }
-}
-
-function createCube(index) {
-    const cube = document.createElement('div');
-    cube.classList.add('gd-cube');
-    const renderDiv = document.createElement('div');
-    renderDiv.classList.add('cube-render');
-    const textureUrl = getLinkedTexture(index, 'cubes', 'Cubes');
-    renderDiv.style.backgroundImage = `url('${textureUrl}')`;
-    cube.appendChild(renderDiv);
-    
-    let posX = -100; let posY = 0; let velY = 0; let isJumping = false; let rotation = 0; let trailTimer = 0;
-    cube.style.left = posX + 'px';
-    gameViewport.appendChild(cube);
-
-    let lastTime = performance.now();
-    function update(time) {
-        if (!gameViewport.contains(cube)) return;
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        posX += baseCubeSpeed * dt; trailTimer += dt;
-        if (!isJumping && Math.random() < 0.015 * dt) { isJumping = true; velY = 14; }
-        if (isJumping) {
-            velY -= 0.75 * dt; posY += velY * dt; rotation += 7.5 * dt;
-            if (posY <= 0) { posY = 0; isJumping = false; rotation = Math.round(rotation / 90) * 90; }
-        } else if (trailTimer >= 3) { createTrailParticle(posX + 10, groundY - 15); trailTimer = 0; }
-        cube.style.left = posX + 'px';
-        cube.style.transform = `translateY(${-posY}px) rotate(${rotation}deg)`;
-        if (posX > window.innerWidth + 300) cube.remove(); else requestAnimationFrame(update);
-    }
-    cube.addEventListener('mousedown', () => { 
-        const rect = cube.getBoundingClientRect();
-        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, textureUrl, false); 
-        cube.remove(); 
-    });
-    requestAnimationFrame(update);
-}
-
-function createSwing(index) {
-    const swing = document.createElement('div');
-    swing.classList.add('gd-swing');
-    const renderDiv = document.createElement('div');
-    renderDiv.classList.add('swing-render');
-    const textureUrl = getLinkedTexture(index, 'swings', 'SwingCopters');
-    renderDiv.style.backgroundImage = `url('${textureUrl}')`;
-    swing.appendChild(renderDiv);
-    
-    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let swingGravity = 1; let gravityTimer = 0; let trailTimer = 0; const changeInterval = 10 + Math.random() * 10;
-    swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; gameViewport.appendChild(swing);
-
-    let lastTime = performance.now();
-    function update(time) {
-        if (!gameViewport.contains(swing)) return;
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        posX += baseCubeSpeed * dt; gravityTimer += dt; trailTimer += dt;
-        if (gravityTimer >= changeInterval) { swingGravity *= -1; gravityTimer = 0; }
-        velY += swingGravity * 0.75 * dt; if (velY > 8.5) velY = 8.5; if (velY < -8.5) velY = -8.5;
-        pY += velY * dt;
-        if (pY < 40) { pY = 40; swingGravity = 1; velY = 0; }
-        if (pY > groundY - 65) { pY = groundY - 65; swingGravity = -1; velY = 0; }
-        if (trailTimer >= 3) { createTrailParticle(posX + 10, pY + 20); trailTimer = 0; }
-        swing.style.left = posX + 'px'; swing.style.top = pY + 'px'; swing.style.transform = `rotate(${velY * 4}deg)`;
-        if (posX > window.innerWidth + 300) swing.remove(); else requestAnimationFrame(update);
-    }
-    swing.addEventListener('mousedown', () => { 
-        const rect = swing.getBoundingClientRect();
-        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, textureUrl, false); 
-        swing.remove(); 
-    });
-    requestAnimationFrame(update);
-}
-
-function createShip(index) {
-    const ship = document.createElement('div');
-    ship.classList.add('gd-ship');
-    const shipSkin = document.createElement('div');
-    shipSkin.classList.add('ship-skin');
-    const shipTextureUrl = getLinkedTexture(index, 'ships', 'Ships');
-    shipSkin.style.backgroundImage = `url('${shipTextureUrl}')`;
-    const shipCube = document.createElement('div');
-    shipCube.classList.add('ship-cube');
-    shipCube.style.backgroundImage = `url('${getLinkedTexture(index, 'cubes', 'Cubes')}')`;
-    ship.appendChild(shipCube); ship.appendChild(shipSkin);
-    
-    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let isHolding = false; let actionTimer = 0; let trailTimer = 0; let holdDuration = 15 + Math.random() * 20;
-    ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; gameViewport.appendChild(ship);
-
-    let lastTime = performance.now();
-    function update(time) {
-        if (!gameViewport.contains(ship)) return;
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        posX += baseCubeSpeed * dt; actionTimer += dt; trailTimer += dt;
-        if (actionTimer > holdDuration) { isHolding = !isHolding; actionTimer = 0; holdDuration = 15 + Math.random() * 20; }
-        velY += (isHolding ? -0.55 : 0.55) * dt; if (velY > 7) velY = 7; if (velY < -7) velY = -7;
-        pY += velY * dt;
-        if (pY < 40) { pY = 40; velY = 0; isHolding = false; }
-        if (pY > groundY - 50) { pY = groundY - 50; velY = 0; isHolding = true; }
-        if (trailTimer >= 3) { createTrailParticle(posX + 15, pY + 30); trailTimer = 0; }
-        ship.style.left = posX + 'px'; ship.style.top = pY + 'px'; ship.style.transform = `rotate(${velY * 5}deg)`;
-        if (posX > window.innerWidth + 300) ship.remove(); else requestAnimationFrame(update);
-    }
-    ship.addEventListener('mousedown', () => { 
-        const rect = ship.getBoundingClientRect();
-        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, shipTextureUrl, false); 
-        ship.remove(); 
-    });
-    requestAnimationFrame(update);
-}
-
-function createUFO(index) {
-    const ufo = document.createElement('div');
-    ufo.classList.add('gd-ufo');
-    const ufoSkin = document.createElement('div');
-    ufoSkin.classList.add('ufo-skin');
-    const ufoTextureUrl = getLinkedTexture(index, 'ufo', 'Ufo');
-    ufoSkin.style.backgroundImage = `url('${ufoTextureUrl}')`;
-    const ufoCube = document.createElement('div');
-    ufoCube.classList.add('ufo-cube');
-    ufoCube.style.backgroundImage = `url('${getLinkedTexture(index, 'cubes', 'Cubes')}')`;
-    ufo.appendChild(ufoCube); ufo.appendChild(ufoSkin);
-    
-    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let velY = 0; let flapTimer = 0; let trailTimer = 0; let nextFlapInterval = 15 + Math.random() * 20;
-    ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; gameViewport.appendChild(ufo);
-
-    let lastTime = performance.now();
-    function update(time) {
-        if (!gameViewport.contains(ufo)) return;
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        posX += baseCubeSpeed * dt; flapTimer += dt; trailTimer += dt;
-        velY += 0.65 * dt; if (velY > 11) velY = 11;
-        if (flapTimer > nextFlapInterval) { velY = -12.5; flapTimer = 0; nextFlapInterval = 12 + Math.random() * 22; }
-        pY += velY * dt;
-        if (pY < 40) { pY = 40; velY = 2; }
-        if (pY > groundY - 70) { pY = groundY - 70; velY = -12.5; flapTimer = 0; }
-        if (trailTimer >= 3) { createTrailParticle(posX + 15, pY + 30); trailTimer = 0; }
-        ufo.style.left = posX + 'px'; ufo.style.top = pY + 'px'; ufo.style.transform = `rotate(${velY * 2.5}deg)`;
-        if (posX > window.innerWidth + 300) ufo.remove(); else requestAnimationFrame(update);
-    }
-    ufo.addEventListener('mousedown', () => { 
-        const rect = ufo.getBoundingClientRect();
-        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, ufoTextureUrl, false); 
-        ufo.remove(); 
-    });
-    requestAnimationFrame(update);
-}
-
-function createWave(index) {
-    const wave = document.createElement('div');
-    wave.classList.add('gd-wave');
-    const renderDiv = document.createElement('div');
-    renderDiv.classList.add('wave-render');
-    const waveTextureUrl = getLinkedTexture(index, 'waves', 'Waves');
-    renderDiv.style.backgroundImage = `url('${waveTextureUrl}')`;
-    wave.appendChild(renderDiv);
-    
-    let posX = -100; let pY = 40 + Math.random() * (groundY - 150); let waveDirection = 1; let actionTimer = 0; let nextActionInterval = 12 + Math.random() * 15;
-    const trailData = { active: true, points: [] }; waveTrails.push(trailData);
-    wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; gameViewport.appendChild(wave);
-
-    let lastTime = performance.now();
-    function update(time) {
-        if (!gameViewport.contains(wave)) { trailData.active = false; return; }
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        posX += baseCubeSpeed * dt; actionTimer += dt;
-        if (actionTimer > nextActionInterval) { waveDirection *= -1; actionTimer = 0; nextActionInterval = 10 + Math.random() * 20; }
-        pY += waveDirection * baseCubeSpeed * dt;
-        if (pY < 40) { pY = 40; waveDirection = 1; actionTimer = 0; }
-        if (pY > groundY - 45) { pY = groundY - 45; waveDirection = -1; actionTimer = 0; }
-        trailData.points.push({ x: posX + 22, y: pY + 22 });
-        wave.style.left = posX + 'px'; wave.style.top = pY + 'px'; wave.style.transform = `rotate(${waveDirection === 1 ? 45 : -45}deg)`;
-        if (posX > window.innerWidth + 300) { trailData.active = false; wave.remove(); } else requestAnimationFrame(update);
-    }
-    wave.addEventListener('mousedown', () => {
-        trailData.active = false;
-        const index = waveTrails.indexOf(trailData);
-        if (index > -1) waveTrails.splice(index, 1);
-        const rect = wave.getBoundingClientRect();
-        explode(rect.left + rect.width / 2, rect.top + rect.height / 2, waveTextureUrl, false);
-        wave.remove();
-    });
-    requestAnimationFrame(update);
-}
-
-function createTrailParticle(x, y) {
-    const p = document.createElement('div');
-    p.classList.add('trail-particle');
-    p.style.left = x + 'px'; p.style.top = (y + (Math.random() * 16 - 8)) + 'px';
-    gameViewport.appendChild(p);
-    let opacity = 0.5; let scale = 1; let lastTime = performance.now();
-    function updateTrail(time) {
-        let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-        opacity -= 0.03 * dt; scale -= 0.05 * dt; p.style.opacity = opacity; p.style.transform = `rotate(45deg) scale(${scale})`;
-        if (opacity <= 0 || scale <= 0) p.remove(); else requestAnimationFrame(updateTrail);
-    }
-    requestAnimationFrame(updateTrail);
-}
-
-function explode(x, y, textureUrl, isPlainWhite) {
-    const audio = new Audio('destroy.mp3'); audio.play();
-    const pCount = 20;
-    for (let i = 0; i < pCount; i++) {
-        const p = document.createElement('div');
-        p.classList.add('explode-particle');
-        p.style.left = x + 'px'; p.style.top = y + 'px'; gameViewport.appendChild(p);
-        const angle = Math.random() * Math.PI * 2;
-        const velocity = 4 + Math.random() * 7;
-        let velX = Math.cos(angle) * velocity; let velY = Math.sin(angle) * velocity - 3;
-        let pX = x; let pY = y; let opacity = 0.7; let lastTime = performance.now();
-        function updateParticle(time) {
-            let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-            velY += 0.25 * dt; pX += velX * dt; pY += velY * dt; opacity -= 0.025 * dt;
-            p.style.left = pX + 'px'; p.style.top = pY + 'px'; p.style.opacity = opacity;
-            if (opacity <= 0 || pY > window.innerHeight) p.remove(); else requestAnimationFrame(updateParticle);
+        actor.dust += dt;
+        if (actor.dust > 0.055 && actor.type !== 'wave') {
+            actor.dust = 0;
+            addParticle(actor.x - actor.halfWidth, groundForms.has(actor.type) ? actor.y + actor.halfHeight - 4 : actor.y,
+                -45, random(-15, 15), 0.28, random(4, 8) * (actor.mini ? 0.6 : 1), actor.palette.secondary, 0);
+            if (actor.robotBoost) addParticle(actor.x, actor.y + actor.halfHeight, random(-30, 30), random(120, 240), 0.18,
+                actor.mini ? 3 : 5, '#ffb733', 0);
         }
-        requestAnimationFrame(updateParticle);
     }
-    for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-            const shrapnel = document.createElement('div');
-            shrapnel.classList.add('explode-shrapnel');
-            if (isPlainWhite) shrapnel.style.backgroundColor = '#ffffff';
+
+    function localPoint(actor, point) {
+        const dx = point.x - actor.x, dy = point.y - actor.y;
+        const c = Math.cos(actor.rotation), s = Math.sin(actor.rotation);
+        return { x: dx * c + dy * s, y: -dx * s + dy * c };
+    }
+
+    function intersects(actor, from, to) {
+        if (actor.icon.parts) drawAnimatedActor(actor, false);
+        const a = localPoint(actor, from), b = localPoint(actor, to);
+        let low = 0, high = 1;
+        const bounds = actor.hitBounds || [-actor.halfWidth, -actor.halfHeight, actor.halfWidth, actor.halfHeight];
+        const centerX = (bounds[0] + bounds[2]) / 2, centerY = (bounds[1] + bounds[3]) / 2;
+        a.x -= centerX; b.x -= centerX;
+        a.y -= centerY; b.y -= centerY;
+        const hw = (bounds[2] - bounds[0]) / 2 + 5, hh = (bounds[3] - bounds[1]) / 2 + 5;
+        for (const [origin, delta, extent] of [[a.x, b.x - a.x, hw], [a.y, b.y - a.y, hh]]) {
+            if (Math.abs(delta) < 0.00001) { if (Math.abs(origin) > extent) return false; }
             else {
-                shrapnel.style.backgroundImage = `url('${textureUrl}')`;
-                shrapnel.style.backgroundSize = '60px 60px';
-                shrapnel.style.backgroundPosition = `-${c * 20}px -${r * 20}px`;
+                let enter = (-extent - origin) / delta, exit = (extent - origin) / delta;
+                if (enter > exit) [enter, exit] = [exit, enter];
+                low = Math.max(low, enter);
+                high = Math.min(high, exit);
+                if (low > high) return false;
             }
-            shrapnel.style.clipPath = crystalShapes[Math.floor(Math.random() * crystalShapes.length)];
-            let pX = x + (c * 20) - 30; let pY = y + (r * 20) - 30;
-            shrapnel.style.left = pX + 'px'; shrapnel.style.top = pY + 'px'; 
-            shrapnel.style.opacity = '1'; 
-            gameViewport.appendChild(shrapnel);
-            let velX = (c - 1) * (4 + Math.random() * 5) + (Math.random() * 8 - 4);
-            let velY = (r - 1) * (4 + Math.random() * 5) - (6 + Math.random() * 6);
-            if (c === 1 && r === 1) { velX = Math.random() * 8 - 4; velY = -(7 + Math.random() * 5); }
-            let rotation = Math.random() * 360; let rotSpeed = (Math.random() * 24 - 12); 
-            let opacity = 1; 
-            let lastTime = performance.now();
-            function updateShrapnel(time) {
-                let dt = (time - lastTime) / 16.666; if (dt > 3) dt = 3; lastTime = time;
-                velY += 0.65 * dt; pX += velX * dt; pY += velY * dt; rotation += rotSpeed * dt; opacity -= 0.01 * dt;
-                if (pY >= groundY - 18) { pY = groundY - 18; velY = -velY * 0.55; velX *= 0.75; rotSpeed *= -0.7; }
-                shrapnel.style.left = pX + 'px'; shrapnel.style.top = pY + 'px'; shrapnel.style.opacity = opacity; shrapnel.style.transform = `rotate(${rotation}deg)`;
-                if (opacity <= 0 || pY > window.innerHeight + 50) shrapnel.remove(); else requestAnimationFrame(updateShrapnel);
+        }
+        return true;
+    }
+
+    function destroy(actor, from, to, sliced) {
+        const index = actors.indexOf(actor);
+        if (index === -1) return;
+        actors.splice(index, 1);
+        if (actor.trail) {
+            actor.trail.active = false;
+            if (!sliced) actor.trail.points.length = 0;
+        }
+        playDestroy();
+        if (sliced) {
+            const a = localPoint(actor, from), b = localPoint(actor, to);
+            let dx = b.x - a.x, dy = b.y - a.y;
+            if (Math.hypot(dx, dy) < 1) { dx = actor.size; dy = -actor.size * 0.5; }
+            const length = Math.hypot(dx, dy), nx = -dy / length, ny = dx / length;
+            const distance = clamp(nx * a.x + ny * a.y, -actor.size * 0.28, actor.size * 0.28);
+            const c = Math.cos(actor.rotation), s = Math.sin(actor.rotation);
+            const worldNX = nx * c - ny * s, worldNY = nx * s + ny * c;
+            for (const side of [-1, 1]) {
+                fragments.push({ ...actor, fragment: true, cut: [nx, ny, distance], side,
+                    x: actor.x + worldNX * side * 2, y: actor.y + worldNY * side * 2,
+                    vx: worldNX * side * 140 + 60, vy: worldNY * side * 140 - 210,
+                    spin: side * random(1.5, 4), life: 0.8, opacity: 1 });
             }
-            requestAnimationFrame(updateShrapnel);
+        } else {
+            const bounds = actor.hitBounds || [-actor.halfWidth, -actor.halfHeight, actor.halfWidth, actor.halfHeight];
+            const cellW = (bounds[2] - bounds[0]) / 3, cellH = (bounds[3] - bounds[1]) / 3;
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    fragments.push({ ...actor, fragment: true,
+                        shard: { rect: [bounds[0] + c * cellW, bounds[1] + r * cellH, cellW, cellH], shape: Math.floor(random(0, 5)) },
+                        vx: (c - 1) * random(240, 540) + random(-120, 120),
+                        vy: (r - 1) * random(240, 540) - random(360, 720),
+                        spin: random(-12, 12), life: 1.65, opacity: 1 });
+                }
+            }
+        }
+        if (fragments.length > 180) fragments.splice(0, fragments.length - 180);
+        for (let i = 0; i < (sliced ? 12 : 22); i++) {
+            const angle = random(0, Math.PI * 2), speed = random(80, 330);
+            addParticle(actor.x, actor.y, Math.cos(angle) * speed, Math.sin(angle) * speed - 100,
+                random(0.25, 0.65), random(3, 8) * (actor.mini ? 0.6 : 1),
+                !sliced || i % 3 === 0 ? '#ffffff' : i % 2 ? actor.palette.primary : actor.palette.secondary);
         }
     }
-}
 
-requestAnimationFrame(globalLoop);
+    function sliceSegment(from, to) {
+        for (const actor of [...actors]) if (intersects(actor, from, to)) destroy(actor, from, to, true);
+    }
+
+    function toWorld(event) {
+        const rect = viewport.getBoundingClientRect();
+        return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale };
+    }
+
+    function activateBlade(time) {
+        if (!pointer || pointer.slicing || time - pointer.started < HOLD_MS) return;
+        pointer.slicing = true;
+        viewport.classList.add('is-slicing');
+        blade.push({ ...pointer.point, time });
+        sliceSegment(pointer.point, pointer.point);
+    }
+
+    viewport.addEventListener('pointerdown', event => {
+        if (!ready || event.button !== 0 || !event.isPrimary || pointer) return;
+        event.preventDefault();
+        const point = toWorld(event);
+        pointer = { id: event.pointerId, point, started: performance.now(), slicing: false };
+        viewport.setPointerCapture(event.pointerId);
+        const actor = [...actors].reverse().find(actor => intersects(actor, point, point));
+        if (actor) destroy(actor, point, point, false);
+    });
+
+    function movePointer(event) {
+        if (!pointer || pointer.id !== event.pointerId) return;
+        activateBlade(performance.now());
+        const samples = event.getCoalescedEvents?.() || [];
+        for (const sample of samples.length ? samples : [event]) {
+            const point = toWorld(sample);
+            if (pointer.slicing) {
+                sliceSegment(pointer.point, point);
+                blade.push({ ...point, time: performance.now() });
+                if (blade.length > 100) blade.shift();
+            }
+            pointer.point = point;
+        }
+    }
+    viewport.addEventListener('pointermove', movePointer);
+    viewport.addEventListener('pointerup', event => {
+        if (!pointer || pointer.id !== event.pointerId) return;
+        movePointer(event);
+        cancelPointer();
+    });
+    viewport.addEventListener('pointercancel', cancelPointer);
+    viewport.addEventListener('lostpointercapture', cancelPointer);
+    viewport.addEventListener('contextmenu', event => event.preventDefault());
+    window.addEventListener('blur', cancelPointer);
+    document.addEventListener('visibilitychange', () => {
+        cancelPointer();
+        lastTime = document.hidden ? null : performance.now();
+        accumulator = 0;
+        blade.length = 0;
+    });
+    window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    new ResizeObserver(resize).observe(viewport);
+
+    function getAnimationGround(icon, frames) {
+        if (animationGround.has(icon)) return animationGround.get(icon);
+        let bottom = -Infinity;
+        for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
+            const frame = frames[frameIndex], next = frames[(frameIndex + 1) % frames.length];
+            for (let sample = 0; sample < 8; sample++) {
+                const mix = sample / 8;
+                const lerp = (a, b) => a + (b - a) * mix;
+                for (let i = 0; i < frame.length; i++) {
+                    const pose = frame[i], nextPose = next[i], part = icon.parts[pose.part];
+                    if (!part) continue;
+                    const delta = ((nextPose.rotation - pose.rotation + 540) % 360) - 180;
+                    const rotation = (pose.rotation + delta * mix) * Math.PI / 180;
+                    const sx = lerp(pose.scale[0], nextPose.scale[0]) * (pose.flipped[0] ? -1 : 1);
+                    const sy = lerp(pose.scale[1], nextPose.scale[1]) * (pose.flipped[1] ? -1 : 1);
+                    const y = -lerp(pose.pos[1], nextPose.pos[1]) * 2;
+                    const [left, top, right, base] = part.bounds;
+                    for (const [px, py] of part.hull || [[left, top], [right, top], [left, base], [right, base]]) {
+                        bottom = Math.max(bottom, y + px * sx * Math.sin(rotation) + py * sy * Math.cos(rotation));
+                    }
+                }
+            }
+        }
+        animationGround.set(icon, bottom);
+        return bottom;
+    }
+
+    function drawAnimatedActor(actor, draw = true) {
+        const animation = manifest.animations[actor.type];
+        const name = actor.animationClip || 'run';
+        const clip = animation.clips[name];
+        const miniRate = actor.mini ? 0.85 : 1;
+        const spiderRate = actor.type === 'spider' && actor.speed >= 1.1 ? 1.1 : 1;
+        const clock = actor.animationTime * actor.profile.animation * 1000 / (clip.info.duration * miniRate * spiderRate);
+        const frameIndex = Math.floor(clock) % clip.frames.length;
+        const frame = clip.frames[frameIndex], next = clip.frames[(frameIndex + 1) % clip.frames.length];
+        const mix = clock % 1;
+        actor.animationClip = name;
+        const bounds = actor.icon.bounds;
+        const unit = actor.size / Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]);
+        const centerX = (bounds[0] + bounds[2]) / 2 * unit;
+        const centerY = (bounds[1] + bounds[3]) / 2 * unit;
+        const lerp = (a, b) => a + (b - a) * mix;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const parts = frame.map((pose, i) => {
+            const nextPose = next[i];
+            const icon = actor.icon.parts[pose.part];
+            if (!icon) return null;
+            const b = icon.bounds;
+            const delta = ((nextPose.rotation - pose.rotation + 540) % 360) - 180;
+            const rotation = (pose.rotation + delta * mix) * Math.PI / 180;
+            const part = {
+                icon, x: lerp(pose.pos[0], nextPose.pos[0]) * 2 * unit - centerX,
+                y: -lerp(pose.pos[1], nextPose.pos[1]) * 2 * unit - centerY,
+                sx: lerp(pose.scale[0], nextPose.scale[0]) * (pose.flipped[0] ? -1 : 1),
+                sy: lerp(pose.scale[1], nextPose.scale[1]) * (pose.flipped[1] ? -1 : 1),
+                cos: Math.cos(rotation), sin: Math.sin(rotation), rotation, z: pose.z,
+                brightness: (animation.tints[i] ?? 255) / 255,
+                posePart: pose.part, points: [],
+                offsetX: (b[0] + b[2]) / 2 * unit, offsetY: (b[1] + b[3]) / 2 * unit,
+                size: Math.max(b[2] - b[0], b[3] - b[1]) * unit,
+            };
+            for (const [px, py] of icon.hull || [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) {
+                const x = px * unit * part.sx, y = py * unit * part.sy;
+                const rx = part.x + x * part.cos - y * part.sin;
+                const ry = part.y + x * part.sin + y * part.cos;
+                part.points.push([rx, ry]);
+                minX = Math.min(minX, rx); maxX = Math.max(maxX, rx);
+                minY = Math.min(minY, ry); maxY = Math.max(maxY, ry);
+            }
+            return part;
+        }).filter(Boolean);
+        const shiftY = actor.halfHeight - (getAnimationGround(actor.icon, animation.clips.run.frames) * unit - centerY);
+        for (const part of parts) {
+            part.y += shiftY;
+            for (const point of part.points) point[1] += shiftY;
+        }
+        if (actor.lift <= 0) {
+            const body = parts.find(part => part.posePart === 1);
+            const legs = parts.filter(part => part.posePart !== 1);
+            if (body && legs.length) {
+                const footBottom = Math.max(...legs.flatMap(part => part.points.map(point => point[1])));
+                const stretch = (actor.halfHeight - body.y) / Math.max(0.001, footBottom - body.y);
+                for (const part of legs) {
+                    part.y = body.y + (part.y - body.y) * stretch;
+                    part.verticalScale = stretch;
+                    for (const point of part.points) point[1] = body.y + (point[1] - body.y) * stretch;
+                }
+            }
+        }
+        minX = Infinity; minY = Infinity; maxX = -Infinity; maxY = -Infinity;
+        for (const part of parts) {
+            for (const [x, y] of part.points) {
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            }
+        }
+        actor.hitBounds = [minX, minY, maxX, maxY];
+        for (const part of parts.sort((a, b) => a.z - b.z)) {
+            if (draw) renderer.draw(part.icon, actor, part.offsetX, part.offsetY, part.size, part);
+        }
+    }
+
+    function drawActor(actor) {
+        const ratio = actor.size / sizes[actor.type];
+        if (actor.type === 'ship') renderer.draw(actor.cube, actor, -3 * ratio, -17 * ratio, 27 * ratio);
+        if (actor.type === 'ufo') renderer.draw(actor.cube, actor, 0, -8 * ratio, 26 * ratio);
+        if (actor.icon.parts) drawAnimatedActor(actor);
+        else renderer.draw(actor.icon, actor);
+    }
+
+    function updateEffects(dt) {
+        for (let i = trails.length - 1; i >= 0; i--) {
+            const trail = trails[i];
+            for (const point of trail.points) point.life -= dt;
+            while (trail.points.length && trail.points[0].life <= 0) trail.points.shift();
+            if (!trail.active && !trail.points.length) trails.splice(i, 1);
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.life -= dt;
+            if (p.life <= 0) { particles.splice(i, 1); continue; }
+            p.vy += p.gravity * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+        }
+    }
+
+    function drawEffects(now) {
+        ctx.clearRect(0, 0, width, height);
+        for (const trail of trails) {
+            if (trail.points.length > 1) {
+                ctx.beginPath();
+                trail.points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+                ctx.lineWidth = trail.mini ? 2.4 : 4;
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = trail.color;
+                ctx.globalAlpha = trail.active ? 0.7 : Math.min(0.7, trail.points.at(-1).life);
+                ctx.stroke();
+            }
+        }
+        for (const p of particles) {
+            ctx.globalAlpha = Math.min(1, p.life / p.maxLife) * 0.85;
+            ctx.fillStyle = p.color;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation);
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+            ctx.restore();
+        }
+        while (blade.length && now - blade[0].time > 170) blade.shift();
+        ctx.globalAlpha = 1;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < blade.length; i++) {
+            const a = blade[i - 1], b = blade[i];
+            const alpha = clamp(1 - (now - b.time) / 170, 0, 1);
+            const taper = Math.min(1, i / Math.max(1, blade.length - 1));
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = `rgba(70, 215, 255, ${alpha * 0.28})`;
+            ctx.lineWidth = (4 + taper * 10) / Math.max(0.6, scale);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+            ctx.lineWidth = (0.5 + taper * 3) / Math.max(0.6, scale);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function simulateTick(wallTime) {
+        const dt = SIMULATION_STEP;
+        simulationTick++;
+        gameTime = simulationTick * dt;
+        if (simulationTick >= nextThemeTick) {
+            document.documentElement.style.setProperty('--main-theme-color', pick(themeColors));
+            nextThemeTick += THEME_TICKS;
+        }
+        if (!ready) return;
+        spawnMenuActor();
+        if (simulationTick >= nextInputTick) {
+            for (const actor of actors) updateMenuInput(actor);
+            nextInputTick += INPUT_TICKS;
+        }
+        updateEffects(dt);
+        for (let i = actors.length - 1; i >= 0; i--) {
+            const actor = actors[i];
+            updateActor(actor, dt);
+            if (actor.x > width + 100 * menuUnitPx / scale) {
+                if (actor.trail) actor.trail.active = false;
+                actors.splice(i, 1);
+            }
+        }
+        for (let i = fragments.length - 1; i >= 0; i--) {
+            const fragment = fragments[i];
+            fragment.life -= dt;
+            if (fragment.life <= 0) { fragments.splice(i, 1); continue; }
+            fragment.vy += (fragment.shard ? 2340 : 1000) * dt;
+            fragment.x += fragment.vx * dt;
+            fragment.y += fragment.vy * dt;
+            fragment.rotation += fragment.spin * dt;
+            if (fragment.shard && fragment.vy > 0) {
+                const [x, y, w, h] = fragment.shard.rect;
+                const c = Math.cos(fragment.rotation), s = Math.sin(fragment.rotation);
+                const bottom = Math.max(...[[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => px * s + py * c));
+                if (fragment.y + bottom > groundY) {
+                    fragment.y = groundY - bottom;
+                    fragment.vy *= -0.55;
+                    fragment.vx *= 0.75;
+                    fragment.spin *= -0.7;
+                }
+            }
+            fragment.opacity = fragment.shard ? fragment.life / 1.65 : Math.min(1, fragment.life * 3);
+        }
+        activateBlade(wallTime);
+        if (pointer?.slicing) sliceSegment(pointer.point, pointer.point);
+    }
+
+    function loop(now) {
+        requestAnimationFrame(loop);
+        if (document.hidden || recoveringContext) { lastTime = null; accumulator = 0; return; }
+        if (Math.min(window.devicePixelRatio || 1, 2) !== dpr) resize();
+        if (lastTime !== null) accumulator += Math.max(0, now - lastTime) / 1000;
+        lastTime = now;
+        while (accumulator + 1e-10 >= SIMULATION_STEP) {
+            accumulator = Math.max(0, accumulator - SIMULATION_STEP);
+            simulateTick(now - accumulator * 1000);
+        }
+        sky.style.backgroundPositionX = `${-gameTime * GROUND_SPEED * menuUnitPx * 0.1}px`;
+        ground.style.backgroundPositionX = `${-gameTime * GROUND_SPEED * menuUnitPx}px`;
+        if (!ready) return;
+        renderer.clear();
+        for (const actor of actors) drawActor(actor);
+        for (const fragment of fragments) drawActor(fragment);
+        drawEffects(now);
+    }
+
+    document.getElementById('icons-canvas').addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        recoveringContext = true;
+        lastTime = null;
+        accumulator = 0;
+        cancelPointer();
+        status.hidden = false;
+        status.textContent = 'Восстановление изображения…';
+    });
+    document.getElementById('icons-canvas').addEventListener('webglcontextrestored', () => {
+        renderer.setupGL();
+        resize();
+        recoveringContext = false;
+        lastTime = performance.now();
+        status.hidden = true;
+    });
+
+    async function init() {
+        try {
+            if (!manifest) throw new Error('Не найден каталог иконок');
+            const images = await window.GDRenderer.loadMaterials(manifest);
+            renderer = new window.GDRenderer.IconRenderer(document.getElementById('icons-canvas'), images, manifest);
+            resize();
+            ready = true;
+            nextInputTick = simulationTick + INPUT_TICKS;
+            status.hidden = true;
+        } catch (error) {
+            status.hidden = false;
+            status.textContent = 'Не удалось загрузить игру. Обновите страницу и проверьте файлы assets/icons.';
+            console.error(error);
+        }
+    }
+    resize();
+    requestAnimationFrame(loop);
+    init();
+})();

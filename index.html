@@ -2,22 +2,26 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0055ff">
     <title>Geometry Crush</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="icon" href="logo.png" type="image/x-icon">
+    <link rel="icon" href="logo.png" type="image/png">
 </head>
 <body>
 
-    <div id="game-viewport">
-        <div id="sky"></div>
-        <div id="floor-container">
+    <main id="game-viewport" aria-label="Geometry Crush — нажимайте или разрезайте иконки">
+        <div id="sky" aria-hidden="true"></div>
+        <div id="floor-container" aria-hidden="true">
             <div id="ground-surface"></div>
             <div id="ground-line"></div>
         </div>
-        <canvas id="trail-canvas"></canvas>
-    </div>
-
+        <canvas id="icons-canvas" aria-hidden="true"></canvas>
+        <canvas id="trail-canvas" aria-hidden="true"></canvas>
+        <p id="game-status" role="status" hidden></p>
+    </main>
+    <script src="assets/icons/manifest.js" defer></script>
+    <script src="renderer.js" defer></script>
     <script src="script.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,14 @@
+node_modules/
+test-results/
+playwright-report/
+__pycache__/
+tests/
+tools/
+playwright.config.*
+*.pyc
+*.log
+*.tmp
+.env
+.env.*
+.DS_Store
+Thumbs.db
