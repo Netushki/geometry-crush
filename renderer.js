@@ -25,8 +25,23 @@
         uniform float u_brightness;
         uniform vec4 u_rect;
         uniform float u_shape;
+        uniform float u_glow;
+        uniform vec3 u_glowColor;
+        uniform vec2 u_glowStep;
+        uniform vec4 u_tile;
         varying vec2 v_uv;
         varying vec2 v_local;
+        float alphaAt(vec2 uv) {
+            if (uv.x < u_tile.x || uv.y < u_tile.y || uv.x > u_tile.z || uv.y > u_tile.w) return 0.0;
+            return texture2D(u_texture, uv).a;
+        }
+        float ringAlpha(vec2 stepUV) {
+            float a = max(alphaAt(v_uv + vec2(stepUV.x, 0.0)), alphaAt(v_uv - vec2(stepUV.x, 0.0)));
+            a = max(a, max(alphaAt(v_uv + vec2(0.0, stepUV.y)), alphaAt(v_uv - vec2(0.0, stepUV.y))));
+            vec2 d = stepUV * 0.70710678;
+            a = max(a, max(alphaAt(v_uv + d), alphaAt(v_uv - d)));
+            return max(a, max(alphaAt(v_uv + vec2(d.x, -d.y)), alphaAt(v_uv + vec2(-d.x, d.y))));
+        }
         void main() {
             if (u_side != 0.0 && (dot(v_local, u_cut.xy) - u_cut.z) * u_side < 0.0) discard;
             if (u_rect.z > 0.0) {
@@ -39,6 +54,12 @@
                 else if (u_shape < 3.5) halfWidth = 0.25 + q.y * 0.25;
                 else halfWidth = 0.5 - abs(q.y - 0.5);
                 if (abs(q.x - 0.5) > halfWidth) discard;
+            }
+            if (u_glow > 0.5) {
+                float inner = max(alphaAt(v_uv), ringAlpha(u_glowStep));
+                float outer = ringAlpha(u_glowStep * 1.8);
+                gl_FragColor = vec4(u_glowColor, max(inner * 0.95, outer * 0.22) * u_opacity);
+                return;
             }
             vec4 mask = texture2D(u_texture, v_uv);
             vec3 color = mask.r * u_primary + mask.g * u_secondary + vec3(mask.b);
@@ -77,6 +98,7 @@
             this.manifest = manifest;
             this.primary = '#00aaff';
             this.secondary = '#55ff00';
+            this.glowColor = null;
             this.cache = new Map();
             this.gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
             if (this.gl) this.setupGL();
@@ -101,7 +123,7 @@
             gl.useProgram(program);
             this.program = program;
             this.uniforms = {};
-            ['resolution', 'primary', 'secondary', 'cut', 'side', 'opacity', 'texture', 'brightness', 'rect', 'shape'].forEach(name => {
+            ['resolution', 'primary', 'secondary', 'cut', 'side', 'opacity', 'texture', 'brightness', 'rect', 'shape', 'glow', 'glowColor', 'glowStep', 'tile'].forEach(name => {
                 this.uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
             });
             this.buffer = gl.createBuffer();
@@ -126,6 +148,16 @@
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             gl.uniform1i(this.uniforms.texture, 0);
             this.setPalette(this.primary, this.secondary, true);
+            this.setGlow(this.glowColor, true);
+        }
+
+        setGlow(color, force = false) {
+            if (!force && this.glowColor === color) return;
+            this.glowColor = color;
+            if (this.gl) {
+                this.gl.uniform1f(this.uniforms.glow, color ? 1 : 0);
+                if (color) this.gl.uniform3fv(this.uniforms.glowColor, rgb(color));
+            }
         }
 
         setPalette(primary, secondary, force = false) {
@@ -156,8 +188,8 @@
             else this.ctx.clearRect(0, 0, this.worldWidth, this.worldHeight);
         }
 
-        tintedSprite(icon, brightness) {
-            const key = `${icon.page}:${icon.x}:${icon.y}:${this.primary}:${this.secondary}:${brightness}`;
+        tintedSprite(icon, brightness, glowColor = null) {
+            const key = `${icon.page}:${icon.x}:${icon.y}:${this.primary}:${this.secondary}:${brightness}:${glowColor || ''}`;
             if (this.cache.has(key)) return this.cache.get(key);
             const tile = document.createElement('canvas');
             tile.width = tile.height = this.manifest.tile;
@@ -165,9 +197,10 @@
             ctx.drawImage(this.images[icon.page], icon.x, icon.y, 128, 128, 0, 0, 128, 128);
             const pixels = ctx.getImageData(0, 0, 128, 128);
             const c1 = rgb(this.primary), c2 = rgb(this.secondary);
+            const glow = glowColor ? rgb(glowColor) : null;
             for (let i = 0; i < pixels.data.length; i += 4) {
                 const r = pixels.data[i], g = pixels.data[i + 1], b = pixels.data[i + 2];
-                for (let c = 0; c < 3; c++) pixels.data[i + c] = Math.min(255, (r * c1[c] + g * c2[c] + b) * brightness);
+                for (let c = 0; c < 3; c++) pixels.data[i + c] = glow ? glow[c] * 255 : Math.min(255, (r * c1[c] + g * c2[c] + b) * brightness);
             }
             ctx.putImageData(pixels, 0, 0);
             if (this.cache.size >= 256) this.cache.delete(this.cache.keys().next().value);
@@ -183,10 +216,17 @@
             const cut = actor.cut || [0, 0, 0];
             const side = actor.side || 0;
             const brightness = part?.brightness ?? 1;
+            const glowWidth = actor.size * 0.045;
+            const radiusX = glowWidth / Math.max(0.2, Math.abs(part?.sx ?? 1));
+            const radiusY = glowWidth / Math.max(0.2, Math.abs((part?.sy ?? 1) * (part?.verticalScale ?? 1)));
             if (this.gl) {
                 const gl = this.gl, u = this.uniforms;
                 const vertices = [];
-                for (const [px, py] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) {
+                const paddingX = this.glowColor ? radiusX / extent * 1.8 : 0;
+                const paddingY = this.glowColor ? radiusY / extent * 1.8 : 0;
+                for (const [vx, vy] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) {
+                    const px = vx ? 1 + paddingX : -paddingX;
+                    const py = vy ? 1 + paddingY : -paddingY;
                     let lx = offsetX + (px - 0.5) * extent;
                     let ly = offsetY + (py - 0.5) * extent;
                     if (part) {
@@ -205,6 +245,12 @@
                 gl.uniform1f(u.brightness, brightness);
                 gl.uniform4fv(u.rect, actor.shard?.rect || [0, 0, 0, 0]);
                 gl.uniform1f(u.shape, actor.shard?.shape ?? -1);
+                if (this.glowColor) {
+                    const pageSize = this.manifest.pageSize;
+                    gl.uniform2f(u.glowStep, radiusX / extent * 128 / pageSize, radiusY / extent * 128 / pageSize);
+                    gl.uniform4f(u.tile, (icon.x + 0.5) / pageSize, (icon.y + 0.5) / pageSize,
+                        (icon.x + 127.5) / pageSize, (icon.y + 127.5) / pageSize);
+                }
                 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
                 gl.drawArrays(gl.TRIANGLES, 0, 6);
             } else {
@@ -242,7 +288,18 @@
                     ctx.rotate(part.rotation);
                     ctx.scale(part.sx, part.sy);
                 }
-                ctx.drawImage(this.tintedSprite(icon, brightness), offsetX - extent / 2, offsetY - extent / 2, extent, extent);
+                const sprite = this.tintedSprite(icon, brightness, this.glowColor);
+                if (this.glowColor) {
+                    ctx.shadowColor = this.glowColor;
+                    ctx.shadowBlur = glowWidth * this.canvas.width / this.worldWidth * 2;
+                    ctx.drawImage(sprite, offsetX - extent / 2, offsetY - extent / 2, extent, extent);
+                    ctx.shadowBlur = 0;
+                    for (let i = 0; i < 8; i++) {
+                        const angle = i * Math.PI / 4;
+                        ctx.drawImage(sprite, offsetX - extent / 2 + Math.cos(angle) * radiusX,
+                            offsetY - extent / 2 + Math.sin(angle) * radiusY, extent, extent);
+                    }
+                } else ctx.drawImage(sprite, offsetX - extent / 2, offsetY - extent / 2, extent, extent);
                 ctx.restore();
             }
         }

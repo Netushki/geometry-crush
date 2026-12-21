@@ -5,10 +5,22 @@
     font-style: normal;
     font-display: swap;
 }
+@property --main-theme-color {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #0055ff;
+}
 :root {
     color-scheme: dark;
     --main-theme-color: #0055ff;
+    --hud-left: max(14px, env(safe-area-inset-left));
+    --hud-right: max(16px, env(safe-area-inset-right));
+    --hud-top: max(14px, env(safe-area-inset-top));
+    --button-size: 48px;
+    --control-gap: 12px;
+    --controls-shift: calc(var(--button-size) + var(--control-gap) + var(--button-size) + var(--control-gap) + var(--button-size) + var(--control-gap));
     font-family: Pusab, sans-serif;
+    transition: --main-theme-color 3s ease;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
@@ -31,7 +43,6 @@ body { overscroll-behavior: none; }
     background: var(--main-theme-color) url("background.png") repeat-x;
     background-size: auto 100%;
     background-blend-mode: multiply;
-    transition: background-color 3s ease;
 }
 #floor-container { top: 75%; height: 25%; background: #000; }
 #ground-surface {
@@ -40,7 +51,6 @@ body { overscroll-behavior: none; }
     background: var(--main-theme-color) url("ground.png") repeat-x;
     background-size: auto 100%;
     background-blend-mode: multiply;
-    transition: background-color 3s ease;
 }
 #ground-line { position: absolute; inset: 0 0 auto; height: 3px; background: white; }
 #icons-canvas, #trail-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -49,17 +59,25 @@ body { overscroll-behavior: none; }
 #game-viewport.is-slicing { cursor: crosshair; }
 #game-controls {
     position: absolute;
-    top: max(14px, env(safe-area-inset-top));
-    left: max(14px, env(safe-area-inset-left));
+    top: var(--hud-top);
+    left: var(--hud-left);
     display: flex;
-    gap: 12px;
+    gap: var(--control-gap);
+    pointer-events: none;
     z-index: 4;
 }
+#controls-rail { display: flex; gap: var(--control-gap); }
+#controls-rail, #interface-toggle, #scoreboard { transition: transform 380ms cubic-bezier(0.22, 0.75, 0.25, 1); }
+#game-viewport.is-ui-hidden #controls-rail { transform: translateX(calc(-100% - var(--hud-left))); }
+#game-viewport.is-ui-hidden #controls-rail .game-button { pointer-events: none; }
+#game-viewport.is-ui-hidden #interface-toggle { transform: translateX(calc(0px - var(--controls-shift))); }
+#game-viewport.is-ui-hidden #scoreboard { transform: translateX(calc(100% + var(--hud-right))); }
 .game-button {
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: var(--button-size);
+    height: var(--button-size);
+    flex-shrink: 0;
     padding: 8px;
     border: 3px solid #bcbcbc99;
     border-radius: 50%;
@@ -67,12 +85,13 @@ body { overscroll-behavior: none; }
     color: #bcbcbc;
     opacity: 0.8;
     cursor: pointer;
+    pointer-events: auto;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     transition: opacity 120ms, transform 120ms;
 }
 .game-button svg { width: 100%; height: 100%; fill: currentColor; }
-.game-button svg[hidden] { display: none; }
+.game-button [hidden] { display: none; }
 .game-button .music-off { fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; }
 .game-button[aria-pressed="true"] { opacity: 1; }
 .game-button:active { transform: scale(0.92); }
@@ -81,8 +100,8 @@ body { overscroll-behavior: none; }
 #scoreboard {
     position: absolute;
     top: max(16px, env(safe-area-inset-top));
-    right: max(16px, env(safe-area-inset-right));
-    max-width: calc(100% - 146px);
+    right: var(--hud-right);
+    max-width: calc(100% - var(--controls-shift) - var(--button-size) - var(--hud-left) - var(--hud-right) - 16px);
     color: white;
     font-size: clamp(18px, 2.8vw, 27px);
     line-height: 1.35;
@@ -93,13 +112,58 @@ body { overscroll-behavior: none; }
     z-index: 3;
 }
 #scoreboard > div { display: flex; justify-content: flex-end; gap: 10px; }
+#scoreboard dt { white-space: nowrap; }
 #scoreboard dd { min-width: 1ch; overflow-wrap: anywhere; text-align: right; }
 #scoreboard .combo-row { color: #ffdf71; }
+#scoreboard .max-combo-row { color: #adffb2; }
 @media (max-width: 360px), (max-height: 360px) {
-    #game-controls { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); gap: 8px; }
-    .game-button { width: 42px; height: 42px; padding: 7px; }
-    #scoreboard { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); max-width: calc(100% - 120px); font-size: 18px; }
+    :root { --hud-top: max(10px, env(safe-area-inset-top)); --hud-left: max(10px, env(safe-area-inset-left)); --hud-right: max(12px, env(safe-area-inset-right)); --button-size: 42px; --control-gap: 8px; }
+    .game-button { padding: 7px; }
+    #scoreboard { top: max(12px, env(safe-area-inset-top)); font-size: 18px; }
 }
+@media (max-width: 560px) {
+    #scoreboard { top: calc(var(--hud-top) + var(--button-size) + 10px); max-width: calc(100% - var(--hud-left) - var(--hud-right)); }
+}
+#scene-menu {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border: 2px solid #8cc9ff80;
+    border-radius: 12px;
+    color: white;
+    background: #092048;
+    box-shadow: 0 8px 26px #0007;
+    overflow: hidden;
+    font-family: Pusab, sans-serif;
+    opacity: 0;
+    transform: scale(0.08);
+    pointer-events: none;
+    touch-action: manipulation;
+    transition: height 160ms ease;
+    z-index: 10;
+}
+#scene-menu[hidden] { display: none; }
+#scene-menu.is-open { pointer-events: auto; }
+.scene-tabs { display: flex; flex-shrink: 0; gap: 8px; height: 34px; margin-bottom: 10px; }
+.scene-tabs button {
+    flex: 1;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: clamp(13px, 3.5vw, 17px);
+    color: #b7c8e8;
+    background: #020d2680;
+    border: 2px solid transparent;
+    border-radius: 9px;
+    cursor: pointer;
+}
+.scene-tabs button[aria-selected="true"] { color: #ffdf71; border-color: #ffdf7199; }
+#scene-grid { display: grid; flex-shrink: 0; grid-template-columns: repeat(var(--scene-columns, 15), minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 6px; }
+.scene-option { position: relative; width: 100%; min-width: 0; padding: 0; aspect-ratio: 1; align-self: start; border: 2px solid #6381a5; border-radius: 5px; overflow: hidden; background: var(--main-theme-color); cursor: pointer; }
+.scene-option img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; display: block; }
+.scene-option[aria-pressed="true"] { border-color: #ffdf71; box-shadow: 0 0 0 1px #ffdf7170; }
+.scene-option:focus-visible, .scene-tabs button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+#scene-status { flex-shrink: 0; padding-top: 8px; font-size: 14px; }
 #game-status {
     position: absolute;
     top: 40%;
@@ -113,4 +177,4 @@ body { overscroll-behavior: none; }
     z-index: 3;
 }
 #game-status[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { #sky, #ground-surface, .game-button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :root, #sky, #ground-surface, .game-button, #controls-rail, #interface-toggle, #scoreboard, #scene-menu { transition: none; } }
