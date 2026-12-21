@@ -519,7 +519,7 @@
         const wasHolding = actor.holding;
         const grounded = actor.lift <= 0;
         actor.holding = Math.random() < probability && (grounded || !groundForms.has(actor.type));
-        if (actor.type === 'ufo' && actor.holding && !wasHolding) actor.vy = 7 * 54 * menuUnitPx / scale * (actor.mini ? 0.85 * 8 / 7 : 1);
+        if (actor.type === 'ufo' && actor.holding && !wasHolding) actor.vy = -7 * 54 * menuUnitPx / scale * (actor.mini ? 0.85 * 8 / 7 : 1);
         if (actor.type === 'swing' && actor.holding && !wasHolding) actor.direction *= -1;
         if (actor.type === 'wave') actor.direction = actor.holding ? -1 : 1;
     }
@@ -610,10 +610,14 @@
             if (actor.type === 'ufo') actor.vy += 0.95819902 * 54 * 54 * unit * 0.58 / miniFactor * dt;
             else actor.vy += actor.direction * 0.95819902 * 54 * 54 * unit * (actor.mini ? 0.6 : 0.4) * dt;
             actor.vy = clamp(actor.vy, -8 * 54 * unit / miniFactor, 8 * 54 * unit / miniFactor);
+            const previousY = actor.y;
             actor.y += actor.vy * dt;
             if (actor.y <= top) { actor.y = top; actor.vy = 0; actor.holding = false; }
             if (actor.y >= bottom) { actor.y = bottom; actor.vy = 0; }
-            actor.rotation = actor.vy * (actor.type === 'ufo' ? 0.0007 : 0.0014);
+            if (actor.type === 'ufo') {
+                const angle = Math.max(-0.1, Math.atan2(actor.y - previousY, speed * dt) * -0.4);
+                actor.rotation += (angle - actor.rotation) * (1 - Math.pow(0.93, dt * 54));
+            } else actor.rotation = actor.vy * 0.0014;
         }
         actor.dust += dt;
         if (actor.dust > 0.055 && actor.type !== 'wave') {
