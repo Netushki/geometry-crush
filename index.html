@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -10,7 +10,7 @@
 </head>
 <body>
 
-    <main id="game-viewport" aria-label="Geometry Crush — нажимайте или разрезайте иконки">
+    <main id="game-viewport" aria-label="Geometry Crush — tap or slice the icons">
         <div id="sky" aria-hidden="true"></div>
         <div id="floor-container" aria-hidden="true">
             <div id="ground-surface"></div>
@@ -18,6 +18,19 @@
         </div>
         <canvas id="icons-canvas" aria-hidden="true"></canvas>
         <canvas id="trail-canvas" aria-hidden="true"></canvas>
+        <div id="game-controls" data-game-ui role="group" aria-label="Game controls">
+            <button id="interaction-toggle" class="game-button" type="button" aria-label="Switch to slice mode" aria-pressed="false">
+                <svg class="tap-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5v21l5.5-5 4 8 4-2-4-8h8Z"/></svg>
+                <svg class="slice-icon" viewBox="0 0 32 32" aria-hidden="true" hidden><path d="m14 19 3 3C25 14 27 8 27 4 22 5 17 10 12 16Z"/><path d="m6 22 4 4 5-6-3-3Z"/><path d="m4 27 2 2 4-3-4-4Z"/></svg>
+            </button>
+            <button id="music-toggle" class="game-button" type="button" aria-label="Turn music on" aria-pressed="false">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 8v14a4.5 3.5 0 1 1-3-3.3V6l16-3v16a4.5 3.5 0 1 1-3-3.3V9Z"/><path class="music-off" d="m5 5 23 23"/></svg>
+            </button>
+        </div>
+        <dl id="scoreboard" data-game-ui aria-label="Score">
+            <div><dt>Total</dt><dd id="total-count">0</dd></div>
+            <div class="combo-row"><dt>Combo</dt><dd id="combo-count">0</dd></div>
+        </dl>
         <p id="game-status" role="status" hidden></p>
     </main>
     <script src="assets/icons/manifest.js" defer></script>

@@ -59,11 +59,11 @@
         return Promise.all(manifest.pages.map((path, i) => new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = path;
-            script.onerror = () => reject(new Error(`Не удалось загрузить ${path}`));
+            script.onerror = () => reject(new Error(`Unable to load ${path}`));
             script.onload = () => {
                 const image = new Image();
                 image.onload = () => { script.remove(); resolve(image); };
-                image.onerror = () => reject(new Error(`Повреждён атлас ${i}`));
+                image.onerror = () => reject(new Error(`Invalid atlas ${i}`));
                 image.src = window.GD_MATERIALS[i];
             };
             document.head.appendChild(script);
@@ -81,7 +81,7 @@
             this.gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
             if (this.gl) this.setupGL();
             else this.ctx = canvas.getContext('2d');
-            if (!this.gl && !this.ctx) throw new Error('Браузер не поддерживает Canvas');
+            if (!this.gl && !this.ctx) throw new Error('This browser does not support Canvas');
         }
 
         setupGL() {

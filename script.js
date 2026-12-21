@@ -6,9 +6,14 @@
     const status = document.getElementById('game-status');
     const sky = document.getElementById('sky');
     const ground = document.getElementById('ground-surface');
+    const interactionToggle = document.getElementById('interaction-toggle');
+    const musicToggle = document.getElementById('music-toggle');
+    const totalCount = document.getElementById('total-count');
+    const comboCount = document.getElementById('combo-count');
     const manifest = window.GD_ASSETS;
-    const HOLD_MS = 250;
+    const TOTAL_KEY = 'geometry-crush.total-destroyed';
     const MAX_PARTICLES = 320;
+    const COMBO_POPUP_DURATION = 1.1;
     const MENU_VIEW_HEIGHT = 320;
     const MINI_CHANCE = 0.1;
     const INPUT_INTERVAL = 0.25;
@@ -34,7 +39,7 @@
     const sizes = { cube: 60, ship: 78, ball: 60, ufo: 80, wave: 47, robot: 68, spider: 72, swing: 62 };
     const groundForms = new Set(['cube', 'ball', 'robot', 'spider']);
     const animationGround = new WeakMap();
-    const actors = [], fragments = [], particles = [], trails = [], blade = [];
+    const actors = [], fragments = [], particles = [], trails = [], blade = [], comboPopups = [];
     let renderer, width = 0, height = 0, scale = 1, groundY = 0;
     let cssWidth = 0, cssHeight = 0, dpr = 1;
     let menuUnitPx = 1.5;
@@ -42,12 +47,83 @@
     let nextInputTick = INPUT_TICKS, nextThemeTick = THEME_TICKS;
     let previousMenuType = 'wave';
     let pointer = null, ready = false, recoveringContext = false;
+    let interactionMode = 'tap', bladePoint = null;
+    let totalDestroyed = readTotal(), combo = 0;
+    let musicEnabled = false, musicRequest = 0;
     let lastSound = -Infinity, audioIndex = 0;
+    const menuMusic = new Audio('assets/audio/menuLoop.mp3');
+    menuMusic.loop = true;
+    menuMusic.preload = 'none';
+    menuMusic.volume = 0.4;
     const audioPool = Array.from({ length: 6 }, () => {
         const audio = new Audio('destroy.mp3');
         audio.preload = 'auto';
         audio.volume = 0.3;
         return audio;
+    });
+
+    function readTotal() {
+        try {
+            const value = Number(localStorage.getItem(TOTAL_KEY));
+            return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+        } catch { return 0; }
+    }
+
+    function updateScore() {
+        totalCount.textContent = totalDestroyed.toLocaleString('en-US');
+        comboCount.textContent = combo.toLocaleString('en-US');
+    }
+
+    function recordKill(actor) {
+        totalDestroyed = Math.min(Number.MAX_SAFE_INTEGER, Math.max(totalDestroyed, readTotal()) + 1);
+        combo = Math.min(Number.MAX_SAFE_INTEGER, combo + 1);
+        try { localStorage.setItem(TOTAL_KEY, String(totalDestroyed)); } catch {}
+        updateScore();
+        if (combo % 10 === 0) {
+            const top = actor.icon.parts ? actor.hitBounds?.[1] ?? -actor.halfHeight
+                : -Math.abs(Math.sin(actor.rotation)) * actor.halfWidth - Math.abs(Math.cos(actor.rotation)) * actor.halfHeight;
+            comboPopups.push({ x: actor.x, y: Math.max(40 / scale, actor.y + top - 12 / scale),
+                text: `${combo} combo`, life: COMBO_POPUP_DURATION });
+            if (comboPopups.length > 16) comboPopups.shift();
+        }
+    }
+
+    function updateMusicButton() {
+        musicToggle.setAttribute('aria-pressed', String(musicEnabled));
+        musicToggle.setAttribute('aria-label', musicEnabled ? 'Turn music off' : 'Turn music on');
+        musicToggle.querySelector('.music-off').style.display = musicEnabled ? 'none' : '';
+    }
+
+    function syncMusic() {
+        const request = ++musicRequest;
+        if (!musicEnabled || document.hidden) { menuMusic.pause(); return; }
+        menuMusic.play().catch(() => {
+            if (request !== musicRequest) return;
+            musicEnabled = false;
+            updateMusicButton();
+        });
+    }
+
+    interactionToggle.addEventListener('click', () => {
+        cancelPointer();
+        interactionMode = interactionMode === 'tap' ? 'slice' : 'tap';
+        const slicing = interactionMode === 'slice';
+        interactionToggle.setAttribute('aria-pressed', String(slicing));
+        interactionToggle.setAttribute('aria-label', slicing ? 'Switch to tap mode' : 'Switch to slice mode');
+        interactionToggle.querySelector('.tap-icon').toggleAttribute('hidden', slicing);
+        interactionToggle.querySelector('.slice-icon').toggleAttribute('hidden', !slicing);
+        viewport.classList.toggle('is-slicing', slicing);
+    });
+    musicToggle.addEventListener('click', () => {
+        cancelPointer();
+        musicEnabled = !musicEnabled;
+        updateMusicButton();
+        syncMusic();
+    });
+    window.addEventListener('storage', event => {
+        if (event.key !== TOTAL_KEY) return;
+        totalDestroyed = Math.max(totalDestroyed, readTotal());
+        updateScore();
     });
 
     function randomPalette() {
@@ -81,7 +157,8 @@
     function cancelPointer() {
         const id = pointer?.id;
         pointer = null;
-        viewport.classList.remove('is-slicing');
+        bladePoint = null;
+        blade.length = 0;
         if (id !== undefined && viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
     }
 
@@ -110,6 +187,7 @@
                 if (!actor.fragment) actor.y = clamp(actor.y, actor.halfHeight + 12, groundY - actor.halfHeight);
             }
             for (const particle of particles) { particle.x *= sx; particle.y *= sy; }
+            for (const popup of comboPopups) { popup.x *= sx; popup.y *= sy; }
             for (const trail of trails) for (const point of trail.points) { point.x *= sx; point.y *= sy; }
         }
         blade.length = 0;
@@ -256,6 +334,7 @@
     }
 
     function intersects(actor, from, to) {
+        if (actor.missed) return false;
         if (actor.icon.parts) drawAnimatedActor(actor, false);
         const a = localPoint(actor, from), b = localPoint(actor, to);
         let low = 0, high = 1;
@@ -279,8 +358,9 @@
 
     function destroy(actor, from, to, sliced) {
         const index = actors.indexOf(actor);
-        if (index === -1) return;
+        if (index === -1 || actor.missed) return;
         actors.splice(index, 1);
+        recordKill(actor);
         if (actor.trail) {
             actor.trail.active = false;
             if (!sliced) actor.trail.points.length = 0;
@@ -331,36 +411,42 @@
         return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale };
     }
 
-    function activateBlade(time) {
-        if (!pointer || pointer.slicing || time - pointer.started < HOLD_MS) return;
-        pointer.slicing = true;
-        viewport.classList.add('is-slicing');
-        blade.push({ ...pointer.point, time });
-        sliceSegment(pointer.point, pointer.point);
+    function moveBlade(point, time) {
+        if (!bladePoint) blade.length = 0;
+        sliceSegment(bladePoint || point, point);
+        bladePoint = point;
+        blade.push({ ...point, time });
+        if (blade.length > 100) blade.shift();
+    }
+
+    function overControls(event) {
+        return Boolean(document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-game-ui]'));
     }
 
     viewport.addEventListener('pointerdown', event => {
-        if (!ready || event.button !== 0 || !event.isPrimary || pointer) return;
+        if (overControls(event) || !ready || event.button !== 0 || !event.isPrimary || pointer) return;
         event.preventDefault();
         const point = toWorld(event);
-        pointer = { id: event.pointerId, point, started: performance.now(), slicing: false };
+        pointer = { id: event.pointerId };
         viewport.setPointerCapture(event.pointerId);
-        const actor = [...actors].reverse().find(actor => intersects(actor, point, point));
-        if (actor) destroy(actor, point, point, false);
+        if (interactionMode === 'slice') {
+            bladePoint = null;
+            moveBlade(point, performance.now());
+        } else {
+            const actor = [...actors].reverse().find(actor => intersects(actor, point, point));
+            if (actor) destroy(actor, point, point, false);
+        }
     });
 
     function movePointer(event) {
-        if (!pointer || pointer.id !== event.pointerId) return;
-        activateBlade(performance.now());
+        if (!ready || interactionMode !== 'slice' || !event.isPrimary || (pointer && pointer.id !== event.pointerId)) return;
+        if (event.pointerType === 'touch' && !pointer) return;
+        if (overControls(event)) { bladePoint = null; return; }
         const samples = event.getCoalescedEvents?.() || [];
         for (const sample of samples.length ? samples : [event]) {
             const point = toWorld(sample);
-            if (pointer.slicing) {
-                sliceSegment(pointer.point, point);
-                blade.push({ ...point, time: performance.now() });
-                if (blade.length > 100) blade.shift();
-            }
-            pointer.point = point;
+            if (point.x < 0 || point.x > width || point.y < 0 || point.y > height) { bladePoint = null; continue; }
+            moveBlade(point, performance.now());
         }
     }
     viewport.addEventListener('pointermove', movePointer);
@@ -371,6 +457,7 @@
     });
     viewport.addEventListener('pointercancel', cancelPointer);
     viewport.addEventListener('lostpointercapture', cancelPointer);
+    viewport.addEventListener('pointerleave', () => { if (!pointer) bladePoint = null; });
     viewport.addEventListener('contextmenu', event => event.preventDefault());
     window.addEventListener('blur', cancelPointer);
     document.addEventListener('visibilitychange', () => {
@@ -378,6 +465,7 @@
         lastTime = document.hidden ? null : performance.now();
         accumulator = 0;
         blade.length = 0;
+        syncMusic();
     });
     window.addEventListener('resize', resize);
     window.visualViewport?.addEventListener('resize', resize);
@@ -495,6 +583,12 @@
     }
 
     function updateEffects(dt) {
+        for (let i = comboPopups.length - 1; i >= 0; i--) {
+            const popup = comboPopups[i];
+            popup.life -= dt;
+            if (popup.life <= 0) { comboPopups.splice(i, 1); continue; }
+            popup.y -= 72 / scale * dt;
+        }
         for (let i = trails.length - 1; i >= 0; i--) {
             const trail = trails[i];
             for (const point of trail.points) point.life -= dt;
@@ -554,7 +648,30 @@
         ctx.globalAlpha = 1;
     }
 
-    function simulateTick(wallTime) {
+    function drawComboPopups() {
+        if (!comboPopups.length) return;
+        ctx.save();
+        const fontSize = clamp(cssHeight * 0.04, 18, 30) / scale;
+        const padding = 8 / scale;
+        const maxWidth = Math.max(1, width - padding * 2);
+        ctx.font = `${fontSize}px Pusab, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3 / scale;
+        ctx.strokeStyle = '#000c';
+        ctx.fillStyle = '#ffdf71';
+        for (const popup of comboPopups) {
+            const halfWidth = Math.min(ctx.measureText(popup.text).width, maxWidth) / 2;
+            const x = clamp(popup.x, halfWidth + padding, width - halfWidth - padding);
+            ctx.globalAlpha = clamp(popup.life / COMBO_POPUP_DURATION, 0, 1);
+            ctx.strokeText(popup.text, x, popup.y, maxWidth);
+            ctx.fillText(popup.text, x, popup.y, maxWidth);
+        }
+        ctx.restore();
+    }
+
+    function simulateTick() {
         const dt = SIMULATION_STEP;
         simulationTick++;
         gameTime = simulationTick * dt;
@@ -572,6 +689,15 @@
         for (let i = actors.length - 1; i >= 0; i--) {
             const actor = actors[i];
             updateActor(actor, dt);
+            if (!actor.missed && actor.x > width) {
+                if (actor.icon.parts) drawAnimatedActor(actor, false);
+                const left = actor.icon.parts ? actor.hitBounds[0]
+                    : -Math.abs(Math.cos(actor.rotation)) * actor.halfWidth - Math.abs(Math.sin(actor.rotation)) * actor.halfHeight;
+                if (actor.x + left > width) {
+                    actor.missed = true;
+                    if (combo) { combo = 0; updateScore(); }
+                }
+            }
             if (actor.x > width + 100 * menuUnitPx / scale) {
                 if (actor.trail) actor.trail.active = false;
                 actors.splice(i, 1);
@@ -598,8 +724,7 @@
             }
             fragment.opacity = fragment.shard ? fragment.life / 1.65 : Math.min(1, fragment.life * 3);
         }
-        activateBlade(wallTime);
-        if (pointer?.slicing) sliceSegment(pointer.point, pointer.point);
+        if (interactionMode === 'slice' && bladePoint) sliceSegment(bladePoint, bladePoint);
     }
 
     function loop(now) {
@@ -610,7 +735,7 @@
         lastTime = now;
         while (accumulator + 1e-10 >= SIMULATION_STEP) {
             accumulator = Math.max(0, accumulator - SIMULATION_STEP);
-            simulateTick(now - accumulator * 1000);
+            simulateTick();
         }
         sky.style.backgroundPositionX = `${-gameTime * GROUND_SPEED * menuUnitPx * 0.1}px`;
         ground.style.backgroundPositionX = `${-gameTime * GROUND_SPEED * menuUnitPx}px`;
@@ -619,6 +744,7 @@
         for (const actor of actors) drawActor(actor);
         for (const fragment of fragments) drawActor(fragment);
         drawEffects(now);
+        drawComboPopups();
     }
 
     document.getElementById('icons-canvas').addEventListener('webglcontextlost', event => {
@@ -628,7 +754,7 @@
         accumulator = 0;
         cancelPointer();
         status.hidden = false;
-        status.textContent = 'Восстановление изображения…';
+        status.textContent = 'Restoring graphics...';
     });
     document.getElementById('icons-canvas').addEventListener('webglcontextrestored', () => {
         renderer.setupGL();
@@ -640,7 +766,7 @@
 
     async function init() {
         try {
-            if (!manifest) throw new Error('Не найден каталог иконок');
+            if (!manifest) throw new Error('Icon catalog not found');
             const images = await window.GDRenderer.loadMaterials(manifest);
             renderer = new window.GDRenderer.IconRenderer(document.getElementById('icons-canvas'), images, manifest);
             resize();
@@ -649,10 +775,11 @@
             status.hidden = true;
         } catch (error) {
             status.hidden = false;
-            status.textContent = 'Не удалось загрузить игру. Обновите страницу и проверьте файлы assets/icons.';
+            status.textContent = 'Unable to load the game. Reload the page and check the assets/icons files.';
             console.error(error);
         }
     }
+    updateScore();
     resize();
     requestAnimationFrame(loop);
     init();

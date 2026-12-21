@@ -7,3 +7,7 @@
 В состав игры входят готовые материалы 1199 иконок восьми форм и их анимационные данные. Материалы встроены в `material-*.js` в формате lossless WebP, чтобы игра работала и при прямом открытии `index.html`. Цветовые каналы материала используются для раскраски шейдером.
 
 Параметры движения и появления сверены с кодом [меню GD 2.2091](https://gd.tcbot.pro/2.2091/win/GeometryDash.exe/broma/fn/MenuGameLayer::resetPlayer) и [механикой прыжка](https://gd.tcbot.pro/2.2091/win/GeometryDash.exe/broma/fn/PlayerObject::updateJump).
+
+Menu music (`assets/audio/menuLoop.mp3`) is the menu loop distributed with the installed copy of Geometry Dash by RobTop Games (`Resources/menuLoop.mp3`).
+
+[Pusab](https://www.fontsquirrel.com/fonts/pusab) is by Ryoichi Tsunekawa / Flat-it. The local webfont is `assets/fonts/pusab.woff`; its license is preserved in `assets/fonts/Flat-it-License.txt`.
